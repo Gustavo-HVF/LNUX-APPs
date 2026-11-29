@@ -100,18 +100,57 @@
   C.nomePeca = nomePeca;
   const ehCelular = () => (window.matchMedia && matchMedia("(pointer: coarse)").matches) || (navigator.deviceMemory && navigator.deviceMemory <= 4);
 
+  /** As partes de um avatar (para o Editor de personagem), pelo nome da peça. A primeira que bate vale. */
+  const CATEGORIAS = [
+    ["cabelo", /hair|cabelo|bang|fringe|ponytail|pigtail|braid|twintail|ahoge|髪/i],
+    ["rosto", /eye|olho|face|rosto|brow|lash|teeth|tooth|tongue|mouth|whisker|blush|sticker|makeup|iris|pupil|顔|目/i],
+    ["roupa", /top|shirt|bottom|pant|short|skirt|dress|bikini|cloth|coat|jacket|hood|sweater|outfit|roupa|sock|stocking|shoe|boot|sandal|glove|underwear|bra\b|panty|swim|onepiece|uniform|kimono|legging|tights|vest|wear|服/i],
+    ["acessorio", /choker|necklace|chain|ring|bracelet|scrunchie|ribbon|bow\b|hat\b|cap\b|bag|glass|band|pin\b|wing|halo|acc|piercing|crown|flower|clip|mask|collar|belt|strawberr|jewel|charm|acessor/i],
+    ["corpo", /body|corpo|skin|ear|tail|horn|nail|hand|arm|leg|foot|feet|head|neck/i],
+  ];
+  C.CATEGORIAS_DE_PECA = ["roupa", "cabelo", "rosto", "acessorio", "corpo", "outros"];
+  C.categoriaDaPeca = (nome) => (CATEGORIAS.find(([, r]) => r.test(nome)) || ["outros"])[0];
+  const chaveDeNome = (n) => String(n || "").toLowerCase().replace(/[^a-z0-9\u3040-\u30ff\u4e00-\u9fff]/g, "");
+
   /**
-   * As peças de roupa de um VRM, agrupadas pelo nome do material: [{nome, materiais, visivel}]. Num avatar convertido
-   * (do Unity), os nomes não seguem os do VRoid: todo material é uma peça. Serve ao palco e às personagens dos outros.
+   * As peças de um avatar convertido (do Unity): cada objeto com malha do arquivo é uma peça (o cabelo de tranças, a
+   * saia, o biquíni...), como no prefab do Unity. Vários objetos podem usar o mesmo material (os cabelos do Creme), por
+   * isso o nome do material não serve aqui. As que o autor deixou desligadas vêm com padraoOculta.
+   */
+  function pecasPorObjeto(gltf, extras) {
+    const parser = gltf.parser, json = parser && parser.json, assoc = parser && parser.associations;
+    if (!json || !assoc) return [];
+    const desligadas = new Set(((extras.companhia && extras.companhia.desligadas) || []).map(chaveDeNome));
+    const pecas = new Map();
+    gltf.scene.traverse((o) => {
+      const a = assoc.get(o);
+      if (!a || a.nodes === undefined) return;
+      const no = json.nodes[a.nodes];
+      if (!no || no.mesh === undefined) return;
+      const malhas = o.isMesh ? [o] : o.children.filter((c) => c.isMesh);
+      if (!malhas.length) return;
+      const base = no.name || o.name || "Peça";
+      let nome = base;
+      for (let i = 2; pecas.has(nome); i++) nome = base + " " + i;
+      pecas.set(nome, { nome, malhas, materiais: [...new Set(malhas.flatMap((m) => [].concat(m.material || [])))], visivel: true, categoria: C.categoriaDaPeca(base), padraoOculta: desligadas.has(chaveDeNome(base)) });
+    });
+    return [...pecas.values()];
+  }
+
+  /**
+   * As peças de um VRM: [{nome, materiais, malhas?, visivel, categoria, padraoOculta?}]. Num VRoid (uma malha só, as
+   * roupas separadas por material), pelo nome do material, só as de roupa; num avatar convertido, por objeto
+   * (pecasPorObjeto). Serve ao palco, ao Editor de personagem e às personagens dos outros na sala.
    */
   C.pecasDoModelo = function (gltf) {
     const porNome = new Map(), extras = (gltf.parser && gltf.parser.json && gltf.parser.json.extras) || {}, convertido = !!(extras.companhia && extras.companhia.convertido);
+    if (convertido) { const objs = pecasPorObjeto(gltf, extras); if (objs.length) return objs; }
     gltf.scene.traverse((o) => {
       if (!o.isMesh) return;
       for (const m of [].concat(o.material || [])) {
         const n = nomePeca(m.name);
         if (!n || (!convertido && (NAO_ROUPA.test(n) || !ROUPA.test(n)))) continue;
-        if (!porNome.has(n)) porNome.set(n, { nome: n, materiais: new Set(), visivel: true });
+        if (!porNome.has(n)) porNome.set(n, { nome: n, materiais: new Set(), visivel: true, categoria: convertido ? C.categoriaDaPeca(n) : "roupa" });
         porNome.get(n).materiais.add(m);
       }
     });
@@ -119,7 +158,32 @@
   };
   C.mostrarPecaEm = function (peca, visivel) {
     peca.visivel = visivel;
+    if (peca.malhas) { for (const m of peca.malhas) m.visible = visivel; return; }
     for (const m of peca.materiais) { m.visible = visivel; m.needsUpdate = true; }
+  };
+  /** As peças escondidas ao abrir: as guardadas e, enquanto a pessoa não escolheu, as que o autor deixou desligadas. */
+  C.ocultasAoAbrir = function (pecas, roupa) {
+    const s = new Set((roupa && roupa.ocultas) || []);
+    if (!(roupa && roupa.pecasEscolhidas)) for (const p of pecas) if (p.padraoOculta) s.add(p.nome);
+    return s;
+  };
+  /**
+   * O que pode receber outra textura, pelo nome: as peças e, num avatar convertido, cada material (uma peça como o
+   * corpo tem a pele, o rosto e as unhas, e só a pele tem outros tons). Map nome → {nome, materiais}.
+   */
+  C.texturaveisDoModelo = function (gltf, pecas) {
+    const mapa = new Map(pecas.map((p) => [p.nome, p]));
+    gltf.scene.traverse((o) => {
+      if (!o.isMesh) return;
+      for (const m of [].concat(o.material || [])) {
+        const n = nomePeca(m.name);
+        if (!n) continue;
+        if (!mapa.has(n)) mapa.set(n, { nome: n, materiais: [] });
+        const x = mapa.get(n);
+        if (!x.malhas && !x.materiais.includes(m)) x.materiais.push(m);
+      }
+    });
+    return mapa;
   };
   /** Troca a imagem (cor/estampa) de uma peça. As coordenadas de textura do modelo continuam as mesmas. */
   C.trocarTexturaEm = async function (peca, blob) {
@@ -525,7 +589,9 @@
       // peças de roupa (agrupadas pelo nome do material)
       // (num avatar convertido os nomes não seguem os do VRoid: todo material é uma peça, para esconder ou pôr a textura)
       this.pecas = C.pecasDoModelo(gltf);
-      for (const peca of this.pecas) if ((roupa.ocultas || []).includes(peca.nome)) this.mostrarPeca(peca.nome, false);
+      this.texturaveis = C.texturaveisDoModelo(gltf, this.pecas);
+      const ocultas = C.ocultasAoAbrir(this.pecas, roupa);
+      for (const peca of this.pecas) if (ocultas.has(peca.nome)) this.mostrarPeca(peca.nome, false);
       for (const [peca, blob] of Object.entries(roupa.texturas || {})) await this.trocarTextura(peca, blob).catch((e) => console.warn("textura", peca, e));
       // esqueleto: os ossos, as medidas na pose em T, o ajuste guardado e a pose de descanso (braços para baixo)
       this.lerEsqueleto();
@@ -551,6 +617,7 @@
       this.modelo = null;
       this.gestos = [];
       this.pecas = [];
+      this.texturaveis = new Map();
       this.nos = {};
       this.morfos = new Map();
       this.rastreado = null;
@@ -568,12 +635,12 @@
     pecasOcultas() { return this.pecas.filter((x) => !x.visivel).map((x) => x.nome); }
     /** Troca a imagem (cor/estampa) de uma peça. As coordenadas de textura do modelo continuam as mesmas. */
     async trocarTextura(nome, blob) {
-      const peca = this.pecas.find((x) => x.nome === nome);
-      return peca ? C.trocarTexturaEm(peca, blob) : false;
+      const alvo = (this.texturaveis && this.texturaveis.get(nome)) || this.pecas.find((x) => x.nome === nome);
+      return alvo ? C.trocarTexturaEm(alvo, blob) : false;
     }
     voltarTextura(nome) {
-      const peca = this.pecas.find((x) => x.nome === nome);
-      if (peca) C.voltarTexturaEm(peca);
+      const alvo = (this.texturaveis && this.texturaveis.get(nome)) || this.pecas.find((x) => x.nome === nome);
+      if (alvo) C.voltarTexturaEm(alvo);
     }
 
     // ── corpo

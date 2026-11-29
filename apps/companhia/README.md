@@ -432,18 +432,31 @@ a vitrine; as miniaturas de personagens tiradas antes disso são refeitas uma ve
   relaxed, surprised...), boca acompanhando a voz, piscar, olhar, gestos no esqueleto (concordar, negar, acenar,
   pular...) e toques. Aqui as áreas de toque seguem o corpo sozinhas (cabeça, orelhas, rosto, ombros, mãos, barriga
   e pés).
-- **Troca de roupa** (o botão 👗 no palco, ou *Personagem › Roupas*):
-  - **Várias roupas:** cada roupa é um `.vrm` da mesma personagem. No VRoid Studio, vista outra roupa e exporte de
-    novo; depois use *Adicionar roupa (.vrm)*. Um ZIP com vários `.vrm` vira uma personagem com várias roupas.
+- **Troca de roupa** (o botão 👗 no palco, ou o **Editor de personagem**, abaixo):
+  - **Várias roupas:** cada roupa é um `.vrm` da mesma personagem (uma *versão* no editor). No VRoid Studio, vista
+    outra roupa e exporte de novo; depois use *Adicionar .vrm* no editor. Um ZIP com vários `.vrm` vira uma personagem com várias roupas.
     Pela conversa também dá: "troca de roupa" (sem gastar tokens).
   - **Peças:** as peças de roupa do modelo (Tops, Bottoms, Onepiece, Shoes, acessórios...) podem ser escondidas.
     O VRoid apaga a pele que a roupa cobre, então pode aparecer um buraco.
   - **Cores e estampas:** a textura de uma peça pode ser trocada por outra imagem no mesmo molde, como as versões
     de cor que vêm nos pacotes de roupa do VRoid (ex.: `Black.female/Dress.Black.png` e
-    `White.female/Dress.White.png`). Guarde essas texturas em *Roupas › Guardar texturas para trocar* e escolha em
-    cada peça. Se o modelo foi exportado com as texturas juntas num atlas, a imagem não encaixa.
+    `White.female/Dress.White.png`). Guarde essas texturas em *Guardar texturas para trocar* (no painel de uma parte
+    do editor) e escolha em cada peça. Se o modelo foi exportado com as texturas juntas num atlas, a imagem não encaixa.
   - Tudo fica guardado: ao abrir de novo, a roupa, as peças e as texturas continuam como estavam. *Exportar
     personagem* gera um ZIP com as roupas e as texturas, que dá para importar em outro aparelho.
+- **Editor de personagem** (o quadrado *Editor* no início do site; *Personagem › Editor de personagem*; ou o botão
+  👗): o mesmo jeito da página Conversão. À esquerda, a **prévia 3D** do avatar como vai ficar; à direita, a
+  personagem e a versão, e as **partes** em botões: **roupa, cabelo, olhos e rosto, acessórios, corpo** (e outras
+  peças), cada um com quantas peças estão à mostra. Uma parte abre o painel dela (o X volta): cada peça com ligar e
+  desligar e a **textura** (a original, uma imagem, ou as outras cores e tons de pele que vieram no pacote; numa peça
+  com vários materiais, como o corpo, uma para cada). A prévia muda na hora; **Salvar** vale para a personagem e para
+  quem a vê na sala; **Restaurar o padrão** volta ao que o autor deixou. *Usar esta personagem* troca de avatar.
+  - Num avatar **convertido do Unity**, cada objeto com malha é uma peça (como no prefab: `HAIR_BRAIDS`, `Skirt_Wrap`,
+    `Bikini_Top`...), na parte certa pelo nome. Um avatar do VRChat costuma trazer tudo o que o autor fez — vários
+    cabelos, roupas e acessórios, ligados e desligados por menus no VRChat. A Conversão guarda quais estavam
+    **desligados** na cena ou no prefab do Unity, e eles **começam escondidos** (no Creme: os cabelos `HAIR2`,
+    `HAIR PIGTAILS` e `HAIR BRAIDS`) — antes, tudo aparecia misturado.
+  - Num avatar do VRoid, as peças são as de roupa (Tops, Bottoms, Shoes...); o cabelo e o rosto são uma malha só.
 - **Item de roupa do VRoid Studio (`.vroidcustomitem`):** não é uma personagem. Ele guarda ajustes das roupas que
   só existem dentro do VRoid Studio, então **só abre lá**. Aplique o item na personagem no VRoid Studio e exporte
   como VRM. Se você importar o pacote do item com uma personagem VRoid aberta, o WEBC explica isso e oferece
@@ -498,8 +511,9 @@ movimento, andar e salas. Se o pacote já traz um `.vrm`, é ele que entra.
   a imagem cujo nome mais combina com o dele (`Body` ↔ `T_Body_BaseColor.png`), deixando de fora as que não são de
   cor (normal, máscara, matcap, rugosidade...); o resumo avisa quantas foram ligadas assim. Entra: cor, textura principal, recorte (cabelo, cílios), transparência, dois lados e brilho próprio. Entram no
   estilo de desenho das personagens VRoid (MToon). PNG e JPEG entram como vieram; **TGA** e **PSD** (do Photoshop)
-  são convertidos. Num avatar convertido, cada material é uma peça em *Personagem › Roupas* (para esconder o que
-  sobrar ou trocar a textura).
+  são convertidos. Num avatar convertido, cada objeto é uma peça no **Editor de personagem** (para escolher o
+  que ela veste ou trocar a textura de cada material). Os pedaços de uma malha com o mesmo material viram um só (o
+  cabelo do Creme vinha em ~300 pedaços; o avatar inteiro passou de ~1.500 para 34 desenhos na placa de vídeo).
 - **Rosto**: as formas do rosto viram expressões do VRM: boca (`vrc.v_aa`, `vrc.v_oh`..., `あ`, `A`), piscar
   (`vrc.blink`, `まばたき`), alegre (`Joy`, `笑い`), brava, triste, surpresa; outras como `照れ` (rubor), lágrima e
   língua viram atalhos. Só as formas usadas ficam no arquivo.
@@ -517,7 +531,7 @@ movimento, andar e salas. Se o pacote já traz um `.vrm`, é ele que entra.
   - **Não importar**: animações, colisores e outras versões da personagem.
 - **Materiais como a cena põe**: quando o pacote traz a cena (ou o prefab) do avatar, cada parte do corpo recebe o
   `.mat` que o autor pôs ali — e não um parecido pelo nome. As **outras versões** do mesmo material que vêm no pacote
-  (outro tom de pele, outra cor de cabelo: "Pele", "Pele 1", "Pele 2"...) viram **variações** em *Personagem › Roupas*
+  (outro tom de pele, outra cor de cabelo: "Pele", "Pele 1", "Pele 2"...) viram **variações** no *Editor de personagem*
   (a textura de cada peça), em vez de se misturarem.
 - **Shaders**: cada material aponta para um shader. Reconhecido (pelo `.shader` que vem no pacote, pelos embutidos do
   Unity ou pela biblioteca de shaders, no painel do avatar da Conversão), ele vira o material do WEBC:
@@ -952,6 +966,7 @@ js/unity-malha.js  as malhas guardadas pelo Unity (Mesh .asset, cruas ou comprim
 js/unity-textura.js as texturas guardadas pelo Unity (Texture2D .asset: RGBA, RGB, DXT1, DXT5; as outras pela miniatura)
 js/ktx2.js         texturas KTX2 (Basis Universal): abrir cenários com elas e regravar um .glb com elas
 js/conversao.js    a página Conversão do site: a prévia 3D, converter avatar e mapa (as opções), baixar e usar
+js/editor-personagem.js  o Editor de personagem: trocar de avatar e escolher as peças (roupa, cabelo, olhos...)
 js/ajuda-ia.js     a ajuda da IA no conversor (Gemini ou a IA configurada): ossos e texturas quando o arquivo não diz
 js/colisao.js      o que segura a pessoa no cenário, e as plantas que dobram com o vento e com quem passa
 js/fisica.js       os objetos com física do mapa: cair, rolar, ser empurrado, pegar (E), jogar, e o mesmo para todos na sala
@@ -1005,6 +1020,7 @@ python3 tests/testar_navegador.py companhia_corpo   # menu Movimento
 python3 tests/testar_navegador.py companhia_mapas   # conversor de mapas (.blend e outros → .glb)
 python3 tests/testar_navegador.py companhia_sala    # salas: duas pessoas (dois navegadores) na mesma sala
 python3 tests/testar_navegador.py companhia_avatar  # avatares do Unity (.unitypackage, .fbx) → .vrm
+python3 tests/testar_navegador.py companhia_editor     # o Editor de personagem: peças por parte, as desligadas pelo autor, salvar e restaurar
 python3 tests/testar_navegador.py companhia_conversao  # a página Conversão: mapa e avatar, opções de textura, baixar e usar
 python3 tests/testar_navegador.py companhia_avatar_extras  # avatares: ossos à mão, materiais pela cena, shaders (pacote e biblioteca), peles como variações; opacidade do menu
 python3 tests/testar_navegador.py companhia_texturas  # texturas do cenário: tamanho máximo, JPEG/PNG automático e KTX2 (gravar e abrir)
