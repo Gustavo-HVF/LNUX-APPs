@@ -40,7 +40,7 @@
       const e = new Error("Esse é um item de roupa do VRoid Studio (.vroidcustomitem), não uma personagem: ele guarda ajustes das roupas " +
         "que só existem dentro do VRoid Studio, então só abre lá. Aplique o item na sua personagem no VRoid Studio e exporte como VRM " +
         "(Câmera/Exportação › Exportar como VRM); depois importe o .vrm aqui. As texturas PNG do pacote podem virar cores da roupa em " +
-        "Personagem › Roupas.");
+        "Personagem › Editor de personagem.");
       e.itemVroid = true;
       e.variacoes = C.variacoesDoPacote(arquivos);
       throw e;
@@ -183,7 +183,7 @@
 
   /**
    * PNGs agrupados por pasta, como no pacote de um item do VRoid (Black.female/Dress.Black.png...): cada pasta vira
-   * uma "variação" (um jogo de cores) que pode ser aplicada nas peças em Personagem › Roupas.
+   * uma "variação" (um jogo de cores) que pode ser aplicada nas peças em Personagem › Editor de personagem.
    */
   C.variacoesDoPacote = function (arquivos) {
     const grupos = new Map();
@@ -217,6 +217,7 @@
         if (!dados) continue;
         r.nome = dados.nome || r.nome;
         r.ocultas = dados.ocultas || [];
+        if (dados.pecasEscolhidas) r.pecasEscolhidas = true;
         for (const [peca, caminho] of Object.entries(dados.texturas || {})) {
           const achado = [...arquivos.keys()].find((n) => n.endsWith(caminho));
           if (achado) r.texturas[peca] = arquivos.get(achado);
@@ -272,7 +273,7 @@
         z.adicionar(caminho, blob);
         texturas[peca] = caminho;
       }
-      return { arquivo: `roupas/${base}.vrm`, nome: x.nome, ocultas: x.ocultas || [], texturas };
+      return { arquivo: `roupas/${base}.vrm`, nome: x.nome, ocultas: x.ocultas || [], ...(x.pecasEscolhidas ? { pecasEscolhidas: true } : {}), texturas };
     });
     for (const v of r.variacoes || []) for (const [n, b] of Object.entries(v.imagens)) z.adicionar(`variacoes/${v.nome}/${n}`, b);
     z.adicionar("companhia.json", JSON.stringify({ versao: 1, app: "LNUX Companhia", tipo: "vrm", perfil: r.perfil, emocoes: r.emocoes, ativas: r.ativas,

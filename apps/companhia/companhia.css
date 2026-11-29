@@ -1309,3 +1309,21 @@ html[data-webc="site"] .mira-item { display: none; }
 .conversao-janela .webc-painel { min-height: auto; margin: 0 12px; border-radius: 34px; }
 .conversao-janela-fechar { position: fixed; top: 14px; right: 18px; z-index: 2; }
 .conversao .webc-painel-topo { padding: 26px clamp(18px, 3vw, 44px) 14px !important; }
+
+/* ── o Editor de personagem (js/editor-personagem.js): o mesmo jeito da Conversão ─────────── */
+.editor-categorias { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.editor-categoria.conversao-escolha { min-height: clamp(110px, 15vh, 170px); border-radius: 34px; font-size: clamp(1rem, 1.4vw, 1.3rem); }
+.editor-categoria.conversao-escolha .conversao-icone { inset: 16% 0 30%; opacity: .9; }
+.editor-categoria > span:nth-child(2) { position: relative; align-self: end; margin-bottom: 6px; }
+.editor-categoria .editor-contagem { position: absolute; top: 12px; right: 18px; font-size: .8rem; opacity: .75; }
+.editor-personagem .conversao-escolha { place-items: end center; padding-bottom: 14px; }
+.editor-acoes { justify-content: flex-end; }
+.editor-acoes .lnux-botao { min-height: 46px; border-radius: 23px; padding: 0 20px; }
+.editor-peca { gap: 4px; }
+.editor-peca .conversao-alternar { display: grid; }
+.editor-peca.padrao-oculta b { opacity: .8; }
+.editor-texturas summary { cursor: pointer; font-size: .85rem; opacity: .7; }
+.editor-texturas[open] { display: grid; gap: 6px; }
+.editor-textura { display: grid; gap: 2px; }
+.editor-dica { margin: 0; font-size: .85rem; opacity: .7; }
+@media (max-width: 420px) { .editor-categorias { gap: 10px; } }

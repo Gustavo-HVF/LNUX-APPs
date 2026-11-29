@@ -80,7 +80,7 @@
       if (!this.objeto) return;
       this.cena.remove(this.objeto);
       this.objeto.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); for (const m of [].concat(o.material)) { for (const v of Object.values(m)) if (v && v.isTexture) v.dispose(); m.dispose(); } } });
-      this.objeto = null; this.vrm = null;
+      this.objeto = null; this.vrm = null; this.gltf = null;
     }
     /** Mostra um .vrm (vrm: true) ou um .glb. */
     async mostrar(blob, { vrm = false } = {}) {
@@ -92,6 +92,7 @@
       let gltf;
       try { gltf = await carregador.parseAsync(await blob.arrayBuffer(), ""); } finally { if (carregador.soltar) carregador.soltar(); }
       const obj = gltf.scene;
+      this.gltf = gltf;
       if (vrm && gltf.userData.vrm) { this.vrm = gltf.userData.vrm; if (this.vrm.meta && this.vrm.meta.metaVersion === "0") obj.rotation.y = Math.PI; }
       // as peças só de colisão dos mapas convertidos ficam escondidas (como no jogo)
       obj.traverse((o) => { if (o.userData && o.userData.webc && o.userData.webc.soColisao) o.visible = false; });
@@ -110,6 +111,8 @@
     }
     fechar() { this.fechado = true; this.observador.disconnect(); this.limpar(); this.render.dispose(); }
   }
+
+  C.PreviaConversao = Previa; // (o Editor de personagem usa a mesma prévia)
 
   C.abrirConversao = function (lugar, ctx, { tipo = "", arquivos: iniciais = [] } = {}) {
     const vazio = el("div", { class: "conversao-vazio" }, el("b", {}, t("A prévia aparece aqui")), el("span", {}, t("Escolha converter um avatar ou um mapa.")));
@@ -212,7 +215,7 @@
             el("button", { type: "button", class: "lnux-botao", id: "conversao-baixar", onclick: () => LNUX.arquivos.salvar(vrm, nomeVrm, { titulo: t("Salvar o avatar convertido (.vrm)") }).catch(LNUX.erro) }, t("Baixar .vrm")),
             res.refazerOssos ? el("button", { type: "button", class: "lnux-botao", onclick: async () => { const de = await res.refazerOssos(); if (de) await mostrarAvatar(de); } }, t("Escolher os ossos...")) : null,
             el("button", { type: "button", class: "lnux-botao primario", id: "conversao-usar", onclick: async () => {
-              try { await ctx.usarAvatar(res.saida); LNUX.aviso(t("{nome} virou a sua personagem (Personagem › Roupas para trocar as versões).", { nome: nomeVrm.replace(/\.vrm$/i, "") }), "ok"); }
+              try { await ctx.usarAvatar(res.saida); LNUX.aviso(t("{nome} virou a sua personagem (Personagem › Editor de personagem para trocar as versões).", { nome: nomeVrm.replace(/\.vrm$/i, "") }), "ok"); }
               catch (e) { LNUX.erro(e); }
             } }, t("Carregar o avatar"))));
         resultado.hidden = false;

@@ -21,7 +21,7 @@
  *
  * O que não vem: os efeitos dos shaders do Unity (lilToon, Poiyomi: contornos, brilhos, matcaps), as físicas do
  * VRChat (PhysBones, que ficam no .prefab, não no modelo), animações, menus e objetos ligados/desligados pelo
- * prefab (dá para esconder peças em Personagem › Roupas). Tudo acontece no aparelho; nada é enviado.
+ * prefab (dá para esconder peças em Personagem › Editor de personagem). Tudo acontece no aparelho; nada é enviado.
  *
  * Atenção à licença: um pacote do Unity não diz o que o autor deixa fazer. O .vrm convertido fica marcado como
  * "não redistribuir" e a Companhia avisa antes de mandar a personagem para outras pessoas.
@@ -64,6 +64,9 @@
     for (const m of ficha.matchAll(/-\s*first:\s*\r?\n\s*(\d+):\s*(-?\d+)\s*\r?\n\s*second:[ \t]*(.*)/g)) if (m[1] === "43") nomes.set(m[2], semAspas(m[3]));
     for (const m of ficha.matchAll(/^\s*(43\d{5}):[ \t]*(\S.*)$/gm)) if (!nomes.has(m[1])) nomes.set(m[1], semAspas(m[2]));
     const saida = new Map(), ativosAntes = new Set();
+    // as peças que o autor deixou desligadas (outros cabelos, outras roupas): o nome de cada objeto, ligado ou não
+    const ligados = new Set(), desligados = new Set(), chave = (n) => String(n).toLowerCase().replace(/[^a-z0-9\u3040-\u30ff\u4e00-\u9fff]/g, "");
+    saida.desligadas = (nomes) => nomes.filter((n) => desligados.has(chave(n)) && !ligados.has(chave(n)));
     const cenas = [...arquivos.keys()].filter((n) => /\.(unity|prefab)$/i.test(n)).sort((a, b) => (/\.unity$/i.test(b) - /\.unity$/i.test(a)) || arquivos.get(b).size - arquivos.get(a).size);
     for (const c of cenas) {
       let texto;
@@ -74,7 +77,11 @@
       const go = (d) => (/m_GameObject:\s*\{fileID:\s*(-?\d+)/.exec(d.corpo) || [])[1];
       const lerMats = (d) => { const b = /m_Materials:\s*\r?\n((?:\s*-\s*\{[^}]*\}\s*\r?\n?)+)/.exec(d.corpo); return b ? [...b[1].matchAll(/\{[^}]*\}/g)].map((x) => { const g = (/guid:\s*([0-9a-f]{32})/.exec(x[0]) || [])[1]; return g && guids.has(g) && /\.mat$/i.test(guids.get(g)) ? guids.get(g) : null; }) : []; };
       for (const d of docs) {
-        if (d.classe === 1) { ativo.set(d.id, !/m_IsActive:\s*0/.test(d.corpo)); nomeDoObjeto.set(d.id, semAspas((/^\s*m_Name:[ \t]*(.*)$/m.exec(d.corpo) || [, ""])[1])); }
+        if (d.classe === 1) {
+          const on = !/m_IsActive:\s*0/.test(d.corpo), n = semAspas((/^\s*m_Name:[ \t]*(.*)$/m.exec(d.corpo) || [, ""])[1]);
+          ativo.set(d.id, on); nomeDoObjeto.set(d.id, n);
+          if (n) (on ? ligados : desligados).add(chave(n));
+        }
         else if (d.classe === 33 || d.classe === 137) {
           const m = /m_Mesh:\s*\{fileID:\s*(-?\d+)(?:,\s*guid:\s*([0-9a-f]{32}))?/.exec(d.corpo);
           // a malha do modelo: pelo nome da ficha (versões antigas do Unity) ou pelo nome do objeto na cena (o objeto
@@ -309,6 +316,26 @@
     for (const gr of g.groups) novo.addGroup(gr.start, gr.count, gr.materialIndex);
     novo.name = g.name;
     return novo;
+  }
+
+  /**
+   * Junta os pedaços de uma malha que usam o mesmo material. Um .fbx pode vir com centenas de pedaços alternando dois
+   * materiais (o cabelo do Creme: ~300); cada pedaço vira um desenho separado na placa de vídeo. Depois: um por material.
+   */
+  function juntarGrupos(g) {
+    if (!g.index || g.groups.length < 2) return;
+    const porMat = new Map();
+    for (const gr of g.groups) { if (!porMat.has(gr.materialIndex)) porMat.set(gr.materialIndex, []); porMat.get(gr.materialIndex).push(gr); }
+    if (porMat.size === g.groups.length) return;
+    const velho = g.index.array, novo = new velho.constructor(velho.length);
+    let pos = 0;
+    g.clearGroups();
+    for (const [mi, lista] of porMat) {
+      const ini = pos;
+      for (const gr of lista) { const fim = Math.min(velho.length, gr.start + gr.count); novo.set(velho.subarray(gr.start, fim), pos); pos += fim - gr.start; }
+      g.addGroup(ini, pos - ini, mi);
+    }
+    g.setIndex(new window.THREE.BufferAttribute(novo.slice(0, pos), 1));
   }
 
   // ── O arquivo .glb por dentro ────────────────────────────────────────
@@ -838,12 +865,12 @@
               const t2 = await texturaDoArquivo(c);
               if (t2) { n.map = t2; n.color.set(0xffffff); ligadas++; semTextura--; usadas.add(c); }
             }
-            if (ligadas) avisos.push(C.t("{n} textura(s) ligadas pela IA ({ia}): confira as cores em Personagem › Roupas.", { n: ligadas, ia: C.ajudaIA.qual() }));
+            if (ligadas) avisos.push(C.t("{n} textura(s) ligadas pela IA ({ia}): confira as cores em Personagem › Editor de personagem.", { n: ligadas, ia: C.ajudaIA.qual() }));
           } catch (e) { avisos.push(C.t("A IA não ajudou nas texturas: {erro}", { erro: (e && e.message) || e })); }
         }
       }
       // as outras versões dos materiais usados (peles de outro tom, outras cores): viram variações de textura, para trocar
-      // em Personagem › Roupas — em vez de uma ser escolhida pelo nome e misturar com a outra
+      // em Personagem › Editor de personagem — em vez de uma ser escolhida pelo nome e misturar com a outra
       const variacoes = [];
       {
         const usadosMat = new Set([...novos.values()].map((n) => n.userData.matUnity).filter(Boolean));
@@ -868,9 +895,9 @@
       for (const n of novos.values()) delete n.userData.matUnity;
       // um pacote com uma textura só e nenhum material ligado: é a textura de tudo
       if (semTextura === novos.size && imagens.length === 1) { const unica = await texturaDoArquivo(imagens[0]); if (unica) for (const n of novos.values()) { n.map = unica; n.color.set(0xffffff); semTextura--; } }
-      if (peloNome) avisos.push(`${peloNome} textura(s) foram ligadas pelo nome (o material não dizia qual era): confira as cores em Personagem › Roupas.`);
+      if (peloNome) avisos.push(`${peloNome} textura(s) foram ligadas pelo nome (o material não dizia qual era): confira as cores em Personagem › Editor de personagem.`);
       if (naoAbriu) avisos.push(`${naoAbriu} textura(s) estão num formato que não abre aqui (use PNG, JPEG, TGA ou PSD comum).`);
-      if (semTextura > 0 && imagens.length) avisos.push(`${semTextura} de ${novos.size} materiais ficaram só com a cor: o pacote não diz qual textura é de cada um. Dá para pôr as texturas em Personagem › Roupas.`);
+      if (semTextura > 0 && imagens.length) avisos.push(`${semTextura} de ${novos.size} materiais ficaram só com a cor: o pacote não diz qual textura é de cada um. Dá para pôr as texturas em Personagem › Editor de personagem.`);
 
       // 9. gravar o glTF e completar com a parte de personagem (VRM 1.0)
       aoProgresso(0.6, "Montando o .vrm...");
@@ -882,6 +909,7 @@
       cena.add(raiz);
       cena.updateMatrixWorld(true);
       if (C.conversor && C.conversor.consertarPeles) C.conversor.consertarPeles(cena); // nenhuma pele presa a ossos de fora do arquivo
+      cena.traverse((o) => { if (o.isMesh && o.geometry) juntarGrupos(o.geometry); }); // um pedaço por material (não centenas)
       if (regravar) C.conversor.otimizarTexturas(cena, tex); // o tamanho e o formato escolhidos (JPEG, PNG...)
       const buffer = await new V.GLTFExporter().parseAsync(cena, { binary: true, onlyVisible: true, maxTextureSize: regravar ? tex.maior : 4096 });
       urls.forEach((u) => URL.revokeObjectURL(u));
@@ -943,7 +971,9 @@
           humanoid: { humanBones }, expressions: { preset, custom }, ...(lookAt ? { lookAt } : {}) },
         ...(molas ? { VRMC_springBone: molas.extensao } : {}) };
       json.asset = { ...(json.asset || {}), generator: "LNUX Companhia (conversor de avatares)" };
-      json.extras = { ...(json.extras || {}), companhia: { convertido: ext(base(principal)), origem: base(principal) } };
+      // as peças desligadas pelo autor na cena ou no prefab do Unity: começam escondidas (Personagem › Editor de personagem)
+      const desligadas = daCena.desligadas ? daCena.desligadas((json.nodes || []).filter((n) => n.mesh !== undefined && n.name).map((n) => n.name)) : [];
+      json.extras = { ...(json.extras || {}), companhia: { convertido: ext(base(principal)), origem: base(principal), ...(desligadas.length ? { desligadas } : {}) } };
       aoProgresso(0.95, "Terminando...");
       const vrm = fecharGLB(json, bin, trocas);
       for (const g of geometrias.values()) g.dispose();

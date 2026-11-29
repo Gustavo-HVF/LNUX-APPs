@@ -363,7 +363,7 @@ function avatarFBX({ texturaDaRoupa = "roupa.png" } = {}) {
  * material do cabelo ligado pela ficha), os materiais .mat (Corpo achado pelo nome; o do cabelo é recortado, de dois
  * lados e com textura .tga), as texturas e um prefab. Devolve {pacote: Buffer, fbx, texturas: {nome: Buffer}}.
  */
-function avatarDoUnity() {
+function avatarDoUnity({ desligar = [] } = {}) {
   const { fbx, humano } = avatarFBX(), g = (n) => n.toString(16).padStart(32, "0");
   const texturas = {
     "corpo.png": png(64, 64, (x, y) => (y < 32 ? [225, 40, 40] : [40, 70, 225])),   // em cima vermelho, embaixo azul
@@ -385,7 +385,9 @@ function avatarDoUnity() {
     { caminho: "Assets/Avatar/Textures/corpo.png", dados: texturas["corpo.png"], guid: g(4) },
     { caminho: "Assets/Avatar/Textures/cabelo.tga", dados: texturas["cabelo.tga"], guid: g(5) },
     { caminho: "Assets/Avatar/Textures/roupa.png", dados: texturas["roupa.png"], guid: g(6) },
-    { caminho: "Assets/Avatar/Avatar.prefab", dados: "%YAML 1.1\n--- !u!1 &1\nGameObject:\n  m_Name: Avatar\n", guid: g(7) },
+    // o prefab: com "desligar", as peças que o autor deixou desligadas (m_IsActive: 0), como os cabelos extras do Creme
+    { caminho: "Assets/Avatar/Avatar.prefab", dados: "%YAML 1.1\n--- !u!1 &1\nGameObject:\n  m_Name: Avatar\n" + (desligar.length ? `  m_IsActive: 1\n` +
+      ["Body", "Hair"].map((n, i) => `--- !u!1 &${10 + i}\nGameObject:\n  m_Name: ${n}\n  m_IsActive: ${desligar.includes(n) ? 0 : 1}\n--- !u!137 &${20 + i}\nSkinnedMeshRenderer:\n  m_GameObject: {fileID: ${10 + i}}\n  m_Mesh: {fileID: ${4300000 + i}, guid: ${g(1)}, type: 3}\n`).join("") : ""), guid: g(7) },
     { caminho: "Assets/Avatar/Leia-me.txt", dados: "Avatar de teste do LNUX-APPs.\n", guid: g(8) },
   ]);
   return { pacote, fbx, texturas };

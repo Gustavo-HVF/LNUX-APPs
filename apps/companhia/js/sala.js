@@ -174,7 +174,8 @@
     const brutos = {};
     for (const n of C.OSSOS_VRM) { const b = vrm.humanoid && vrm.humanoid.getRawBoneNode(n); if (b) brutos[n] = b.scale.clone(); }
     const coxa = nos.leftUpperLeg || nos.rightUpperLeg;
-    return { vrm, v0, nos, hips, ausentes, altura, expressoes, pecas: C.pecasDoModelo(gltf), brutos, coxaY: coxa ? coxa.position.y : null,
+    const pecas = C.pecasDoModelo(gltf);
+    return { vrm, v0, nos, hips, ausentes, altura, expressoes, pecas, texturaveis: C.texturaveisDoModelo(gltf, pecas), brutos, coxaY: coxa ? coxa.position.y : null,
       descanso: null, ajusteQ: new Map(), erguer: 0, escala: 1 };
   }
   /** A aparência que a pessoa mandou, no avatar dela: {ajuste, ocultas: [peça], texturas: {peça: Blob}}. */
@@ -184,11 +185,13 @@
     av.ajusteQ = pronto.ajusteQ;
     av.escala = pronto.ajuste.escala.geral;
     av.erguer = C.aplicarProporcoes(av.vrm, pronto.ajuste.escala, av.brutos, Math.max(0.05, av.hips.y), av.coxaY);
-    const ocultas = new Set((ap && ap.ocultas) || []), texturas = (ap && ap.texturas) || {};
-    for (const peca of av.pecas) {
-      C.mostrarPecaEm(peca, !ocultas.has(peca.nome));
-      C.voltarTexturaEm(peca);
-      if (texturas[peca.nome]) { try { await C.trocarTexturaEm(peca, texturas[peca.nome]); } catch (e) { console.warn("sala: textura de " + peca.nome, e); } }
+    // (sem a aparência ainda: as peças que o autor deixou desligadas ficam escondidas)
+    const ocultas = ap && ap.ocultas ? new Set(ap.ocultas) : C.ocultasAoAbrir(av.pecas, null), texturas = (ap && ap.texturas) || {};
+    for (const peca of av.pecas) C.mostrarPecaEm(peca, !ocultas.has(peca.nome));
+    for (const alvo of av.texturaveis.values()) C.voltarTexturaEm(alvo);
+    for (const [nome, blob] of Object.entries(texturas)) {
+      const alvo = av.texturaveis.get(nome);
+      if (alvo) { try { await C.trocarTexturaEm(alvo, blob); } catch (e) { console.warn("sala: textura de " + nome, e); } }
     }
     const molas = av.vrm.springBoneManager;
     if (molas) { try { molas.reset(); molas.setInitState(); } catch (e) { /* sem molas */ } }

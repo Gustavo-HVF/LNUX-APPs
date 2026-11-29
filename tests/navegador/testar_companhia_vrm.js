@@ -154,29 +154,36 @@ function zip(arquivos) {
     const toque = await ev(() => [...document.querySelectorAll("#mensagens .msg.toque")].pop().textContent);
     ok(/carinho/.test(toque) && /Cabeça/.test(toque), `cafuné na cabeça da personagem 3D: ${toque} → ${await ultimaDela()}`);
 
-    // ── roupas: esconder uma peça e trocar a textura ──
+    // ── roupas (no Editor de personagem): esconder uma peça e trocar a textura ──
     await pagina.click("#chip-roupa");
-    await pagina.click('.lnux-menu button:has(.rotulo:text-is("Peças, cores e mais roupas..."))');
-    await pagina.waitForSelector(".linha-peca");
+    await pagina.click('.lnux-menu button:has(.rotulo:text-is("Editor de personagem: roupa, cabelo, olhos..."))');
+    await pagina.waitForSelector('.editor-categoria[data-categoria="roupa"]', { timeout: 30000 });
+    await pagina.click('.editor-categoria[data-categoria="roupa"]');
+    await pagina.waitForSelector(".editor-peca");
     const peca = info.pecas.find((n) => /Tops/i.test(n)) || info.pecas[0];
-    await pagina.locator(`.linha-peca:has-text("${peca}") input[type=checkbox]`).uncheck();
-    await esperar(200);
-    const oculta = await ev((n) => window.Companhia.palco.pecas.find((x) => x.nome === n).materiais.every((m) => m.visible === false), peca);
-    ok(oculta, `esconder a peça "${peca}"`);
-    await pagina.locator(`.linha-peca:has-text("${peca}") input[type=checkbox]`).check();
-    const [escTex] = await Promise.all([pagina.waitForEvent("filechooser"), pagina.selectOption(`.linha-peca:has-text("${peca}") select`, "arquivo").then(() => pagina.click('.lnux-dialogo:last-of-type footer button:text-is("Escolher pelo navegador...")'))]);
+    const linhaPeca = (n) => pagina.locator(`.editor-peca:has(input[data-peca="${n}"])`);
+    await linhaPeca(peca).locator("input[type=checkbox]").uncheck();
+    await pagina.click('.conversao-painel button.primario:text-is("Salvar")');
+    await pagina.waitForFunction((n) => window.Companhia.palco.pecas.find((x) => x.nome === n).materiais.every((m) => m.visible === false), peca, { timeout: 10000 });
+    ok(true, `esconder a peça "${peca}" no editor (a prévia e, ao salvar, a personagem)`);
+    await linhaPeca(peca).locator("input[type=checkbox]").check();
+    await linhaPeca(peca).locator("summary").click();
+    const [escTex] = await Promise.all([pagina.waitForEvent("filechooser"), linhaPeca(peca).locator("select").selectOption("arquivo").then(() => pagina.click('.lnux-dialogo:last-of-type footer button:text-is("Escolher pelo navegador...")'))]);
     await escTex.setFiles(vermelho);
-    await pagina.waitForFunction((n) => { const r = window.Companhia.atual.roupas.find((x) => x.id === window.Companhia.atual.roupaAtual); return !!r.texturas[n]; }, peca, { timeout: 10000 });
+    await esperar(300);
+    await pagina.locator('.editor-peca input[data-peca^="Bottoms"]').uncheck();
+    await pagina.click('.conversao-painel button.primario:text-is("Salvar")');
+    await pagina.waitForFunction((n) => { const m = window.Companhia.palco.pecas.find((x) => x.nome === n).materiais[0]; return m.map && m.map.image && m.map.image.width === 64; }, peca, { timeout: 15000 }).catch(() => {});
     const largura = await ev((n) => window.Companhia.palco.pecas.find((x) => x.nome === n).materiais[0].map.image.width, peca);
     ok(largura === 64, `trocar a textura da peça por outra imagem (${largura}×${largura})`);
-    await pagina.locator(`.linha-peca:has-text("Bottoms") input[type=checkbox]`).uncheck().catch(() => {});
 
-    // ── segunda roupa ──
-    const [escRoupa] = await Promise.all([pagina.waitForEvent("filechooser"), pagina.click('.lnux-dialogo button:text-is("Adicionar roupa (.vrm)...")').then(() => pagina.click('.lnux-dialogo:last-of-type footer button:text-is("Escolher pelo navegador...")'))]);
+    // ── segunda roupa (outra versão) ──
+    await pagina.click(".conversao-painel .conversao-fechar");
+    const [escRoupa] = await Promise.all([pagina.waitForEvent("filechooser"), pagina.click('.editor-personagem button:text-is("Adicionar .vrm...")').then(() => pagina.click('.lnux-dialogo:last-of-type footer button:text-is("Escolher pelo navegador...")'))]);
     await escRoupa.setFiles(segundo);
     await pagina.waitForFunction(() => window.Companhia.atual.roupas.length === 2, null, { timeout: 15000 });
     ok(true, "segunda roupa adicionada (outro .vrm da mesma personagem)");
-    await pagina.click('.lnux-dialogo footer button:text-is("Fechar")');
+    await pagina.click(".conversao-janela-fechar");
     const primeira = await ev(() => window.Companhia.atual.roupaAtual);
     await pagina.click("#chip-roupa");
     await pagina.click('.lnux-menu button:has(.rotulo:text-is("roupa-2"))');
@@ -206,11 +213,13 @@ function zip(arquivos) {
     await pagina.click('.lnux-dialogo footer button:text-is("Guardar as texturas")');
     await pagina.waitForFunction(() => (window.Companhia.atual.variacoes || []).length === 2, null, { timeout: 10000 });
     ok(true, "as texturas do pacote (Black e White) viram variações de cor da personagem");
-    await ev(() => { window.Companhia.janelaRoupas(); }); // abre a janela (sem esperar ela fechar)
-    await pagina.waitForSelector(".linha-peca select");
-    const opcoes = await pagina.locator(".linha-peca select").first().locator("option").allTextContents();
+    await ev(() => { window.Companhia.janelaRoupas(); }); // abre o Editor de personagem
+    await pagina.waitForSelector('.editor-categoria[data-categoria="roupa"]', { timeout: 30000 });
+    await pagina.click('.editor-categoria[data-categoria="roupa"]');
+    await pagina.waitForSelector(".editor-peca select", { state: "attached" });
+    const opcoes = await pagina.locator(".editor-peca select").first().locator("option").allTextContents();
     ok(opcoes.some((o) => /Black\.female \/ Dress\.Black\.png/.test(o)), "as variações aparecem para escolher em cada peça");
-    await pagina.click('.lnux-dialogo footer button:text-is("Fechar")');
+    await pagina.click(".conversao-janela-fechar");
 
     // ── exportar e importar de volta ──
     await menu("Personagem", "Exportar personagem (ZIP)...");

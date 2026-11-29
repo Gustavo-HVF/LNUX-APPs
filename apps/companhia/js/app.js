@@ -680,7 +680,7 @@
     const x = r.resumo, item = (...t) => el("li", {}, ...t);
     const montarSaida = () => {
       const saida = new Map([[r.nome.replace(/[\\/:*?"<>|]/g, "_") + ".vrm", r.vrm]]);
-      // as outras peles e cores do pacote (os .mat que não foram usados): viram variações em Personagem › Roupas
+      // as outras peles e cores do pacote (os .mat que não foram usados): viram variações em Personagem › Editor de personagem
       for (const v of r.variacoes || []) for (const [n, b] of Object.entries(v.imagens)) saida.set(`${v.nome.replace(/[\\/:*?"<>|]/g, "_")}/${n}`, b);
       return saida;
     };
@@ -711,6 +711,72 @@
     document.body.append(fundo);
     const pagina = C.abrirConversao(fundo, ctxConversao, { tipo, arquivos });
   }
+  /**
+   * O Editor de personagem (js/editor-personagem.js): trocar de avatar e escolher as peças (roupa, cabelo, olhos...).
+   * No modo de jogar, é uma página do site; no modo conversa, abre numa janela por cima.
+   */
+  async function abrirEditor(id = "") {
+    if (jogando() && C.webc && C.webc.ir) { C.webc.ir("editor", { id }); return; }
+    await C.prepararVRM();
+    const fundo = el("div", { class: "conversao-janela", role: "dialog", "aria-modal": "true", "aria-label": C.t("Editor de personagem") });
+    const fechar = el("button", { type: "button", class: "lnux-botao conversao-janela-fechar", onclick: () => { pagina.fechar(); fundo.remove(); } }, C.t("Fechar"));
+    fundo.append(fechar);
+    document.body.append(fundo);
+    const pagina = C.abrirEditorPersonagem(fundo, ctxEditor, { id });
+  }
+  /** Aplica no palco as peças e as texturas guardadas da roupa que ela está usando (sem carregar de novo). */
+  async function aplicarPecasNoPalco() {
+    const r = roupaAtual();
+    if (!r || !palco3d || !palco3d.vrm) return;
+    const oc = C.ocultasAoAbrir(palco3d.pecas, r);
+    for (const pc of palco3d.pecas) palco3d.mostrarPeca(pc.nome, !oc.has(pc.nome));
+    for (const n of palco3d.texturaveis.keys()) palco3d.voltarTextura(n);
+    for (const [n, b] of Object.entries(r.texturas || {})) await palco3d.trocarTextura(n, b).catch((e) => console.warn("textura", n, e));
+  }
+  const ctxEditor = {
+    listar: () => C.listarPersonagens(),
+    /** A personagem que a pessoa usa agora (no jogo, fora da sala: a escolhida para entrar). */
+    atualId: () => (jogando() && !(sala && sala.dentro) ? pref("sala-avatar", "") || (atual && atual.id) : atual && atual.id) || "",
+    ler: async (id) => (atual && atual.id === id ? atual : C.lerPersonagem(id)),
+    async salvar(p, { trocouVersao = false } = {}) {
+      await C.salvarPersonagem(p);
+      if (!atual || atual.id !== p.id || atual.tipo !== "vrm") return;
+      if (trocouVersao) {
+        const emocao = palco.emocao;
+        await palco.carregar(atual, { roupaId: atual.roupaAtual });
+        palco.definirEmocao(emocao);
+        desenharAtalhos();
+      } else await aplicarPecasNoPalco();
+      atualizarChipRoupa();
+    },
+    async usar(id) {
+      if (jogando()) { gravarPref("sala-avatar", id); if (!(sala && sala.dentro)) return; }
+      await abrirPersonagem(id, { saudar: false });
+    },
+    async adicionarVersao(p) {
+      const arqs = await LNUX.arquivos.abrir({ titulo: C.t("Adicionar versão (outro .vrm da mesma personagem)"), aceitar: ".vrm", multiplos: true });
+      for (const a of arqs) {
+        try { const r = await C.adicionarRoupa(p, await a.blob(), LNUX.nomeSemExtensao(a.nome)); LNUX.aviso(C.t("Versão \"{nome}\" adicionada.", { nome: r.nome }), "ok"); }
+        catch (e) { LNUX.erro(e); }
+      }
+      if (atual && atual.id === p.id) atualizarChipRoupa();
+      return arqs.length > 0;
+    },
+    async guardarTexturas(p) {
+      const arqs = await LNUX.arquivos.abrir({ titulo: C.t("Texturas (um ZIP de roupa do VRoid ou imagens)"), aceitar: ".zip,image/*", multiplos: true });
+      if (!arqs.length) return false;
+      const mapa = new Map();
+      for (const a of arqs) {
+        if (/\.zip$/i.test(a.nome)) for (const [c, b] of await C.pacoteDoZip(await a.blob())) mapa.set(c, b);
+        else mapa.set("Imagens/" + a.nome, await a.blob());
+      }
+      const novas = C.variacoesDoPacote(mapa);
+      p.variacoes = [...(p.variacoes || []), ...novas];
+      await C.salvarPersonagem(p);
+      LNUX.aviso(C.t("{n} jogo(s) de texturas guardado(s).", { n: novas.length }), "ok");
+      return true;
+    },
+  };
   /** O arquivo precisa ir para a Conversão (um avatar do Unity, um .fbx, um .blend...): avisa e abre. */
   function mandarParaConversao(tipo, arquivos) {
     LNUX.aviso(C.t("Avatares e mapas de outros programas são convertidos na página Conversão: abrindo com o arquivo."), "ok", 6000);
@@ -741,7 +807,11 @@
       return r instanceof Map ? { saida: r, r: null } : r; // (o pacote já trazia um .vrm)
     },
     /** Importa o avatar convertido como personagem (e abre). */
-    async usarAvatar(saida) { const p = await importarPacote(saida, null); return p; },
+    async usarAvatar(saida) {
+      const p = await importarPacote(saida, null);
+      if (p && jogando()) gravarPref("sala-avatar", p.id); // (no jogo: é com ela que a pessoa entra nas salas)
+      return p;
+    },
     /** Um mapa (Map nome → Blob) → {glb, nome, triangulos, avisos, como} ou null. */
     converterMapa: (entrada, nome) => estudio.converterEntrada(entrada, nome),
     /** Guarda o mapa em Movimento › Cenário e, com uma personagem 3D aberta, abre nele. */
@@ -831,13 +901,13 @@
         item(el("b", {}, "Shaders: "), x.shaders && x.shaders.nomes.length
           ? C.t("{n} material(is) traduzidos do shader do Unity ({lista}): sombra, brilho na borda, contorno, relevo e metal quando o material usa.", { n: x.shaders.traduzidos, lista: [...new Set(x.shaders.nomes.map((s) => s.nome + " — " + C.t({ toon: "desenho", pbr: "realista", unlit: "sem luz", desconhecido: "não reconhecido" }[s.familia])))].slice(0, 4).join("; ") })
           : C.t("o pacote não diz o shader (ou ele não está na biblioteca: Personagem › Shaders do Unity). Ficou no estilo das personagens VRoid.")),
-        x.variacoes ? item(el("b", {}, "Versões: "), C.t("{n} material(is) têm outras versões no pacote (outro tom de pele, outra cor): elas vão para Personagem › Roupas › Textura de cada peça, em vez de se misturarem.", { n: x.variacoes })) : null,
+        x.variacoes ? item(el("b", {}, "Versões: "), C.t("{n} material(is) têm outras versões no pacote (outro tom de pele, outra cor): elas vão para Personagem › Editor de personagem, em vez de se misturarem.", { n: x.variacoes })) : null,
         x.pecasJuntas ? item(el("b", {}, "Peças juntas: "), C.t("{n} modelo(s) do pacote vestidos na personagem (roupas e acessórios).", { n: x.pecasJuntas })) : null,
         extrasFeitos.length ? item(el("b", {}, "Também do pacote: "), extrasFeitos.join(", ") + ".") : null,
         item(el("b", {}, "Balanço: "), x.balanco.length ? x.balanco.join(", ") + "." : "nenhum osso de cabelo, saia ou rabo reconhecido pelo nome."),
         item(el("b", {}, "Arquivo: "), `${LNUX.bytes(x.tamanho)}, ${x.triangulos.toLocaleString("pt-BR")} triângulos.`)),
       r.avisos.length ? el("div", { class: "fraco" }, r.avisos.map((a) => el("p", { style: { margin: "4px 0 0" } }, "⚠ " + a))) : null,
-      el("p", { class: "fraco pequeno", style: { margin: 0 } }, "Não vêm: os efeitos que dependem do código do shader (glitter, dissolve, AudioLink, matcap e rampa), as físicas do VRChat e as peças ligadas e desligadas pelo prefab (esconda as que sobrarem em Personagem › Roupas). " +
+      el("p", { class: "fraco pequeno", style: { margin: 0 } }, "Não vêm: os efeitos que dependem do código do shader (glitter, dissolve, AudioLink, matcap e rampa), as físicas e os menus do VRChat. As peças que o autor deixou desligadas começam escondidas: escolha o que ela veste em Personagem › Editor de personagem. " +
         "O pacote não diz a licença: avatares comprados quase nunca deixam redistribuir. A personagem fica só neste aparelho, marcada como \"não redistribuir\"; confira os termos de quem fez antes de mostrar para outras pessoas."));
   }
   /**
@@ -926,7 +996,7 @@
     const info = await C.lerPacote(arquivos);
     if (info.protegido && !info.convertido && !semAviso && !(await LNUX.confirmar("Modelo com licença", C.t("O autor de \"{nome}\" não deixa redistribuir o modelo. Ele fica só neste navegador; não compartilhe o ZIP exportado. Importar?", { nome: info.nome }), { rotulo: "Importar" }))) return;
     const p = await C.importarPacote(arquivos, zip);
-    if (info.tipo === "vrm") LNUX.aviso(C.t("{nome} importada (VRoid): {roupas} roupa(s){variacoes}. Troque em Personagem › Roupas.", { nome: p.nome, roupas: p.roupas.length, variacoes: p.variacoes.length ? C.t(", {n} variações de textura", { n: p.variacoes.length }) : "" }), "ok");
+    if (info.tipo === "vrm") LNUX.aviso(C.t("{nome} importada (VRoid): {roupas} roupa(s){variacoes}. Troque em Personagem › Editor de personagem.", { nome: p.nome, roupas: p.roupas.length, variacoes: p.variacoes.length ? C.t(", {n} variações de textura", { n: p.variacoes.length }) : "" }), "ok");
     else LNUX.aviso(`${p.nome} importada: ${info.expressoes.length} expressões${info.idle ? ", movimento parado" : ""}${info.vtube ? ", ajustes do VTube Studio" : ""}.`, "ok");
     if (abrir) await abrirPersonagem(p.id); else pronto = true;
     return p;
@@ -941,7 +1011,7 @@
       if (r) {
         atual.variacoes = [...(atual.variacoes || []), ...e.variacoes];
         await C.salvarPersonagem(atual);
-        LNUX.aviso(`${n} variações guardadas. Use em Personagem › Roupas (Textura de cada peça).`, "ok");
+        LNUX.aviso(`${n} variações guardadas. Use em Personagem › Editor de personagem (Textura de cada peça).`, "ok");
       }
       return;
     }
@@ -1138,30 +1208,25 @@
       atualizarChipRoupa();
     } catch (e) { LNUX.erro(e); } finally { $("#palco-carregando").hidden = true; }
   }
-  async function adicionarRoupa() {
-    if (!atual || atual.tipo !== "vrm") return;
-    const arqs = await LNUX.arquivos.abrir({ titulo: "Adicionar roupa (outro .vrm da mesma personagem)", aceitar: ".vrm", multiplos: true });
-    for (const a of arqs) {
-      try { const r = await C.adicionarRoupa(atual, await a.blob(), LNUX.nomeSemExtensao(a.nome)); LNUX.aviso(`Roupa "${r.nome}" adicionada.`, "ok"); }
-      catch (e) { LNUX.erro(e); }
-    }
-    atualizarChipRoupa();
-  }
   function menuRoupa() {
     if (!atual) return;
     const r = $("#chip-roupa").getBoundingClientRect();
     const itens = atual.tipo === "vrm"
       ? [...atual.roupas.map((x) => ({ rotulo: x.nome, marcado: () => x.id === atual.roupaAtual, acao: () => vestir(x.id) })), "-",
-        { rotulo: "Peças, cores e mais roupas...", acao: janelaRoupas }]
+        { rotulo: "Editor de personagem: roupa, cabelo, olhos...", acao: () => abrirEditor(atual.id).catch(LNUX.erro) }]
       : [...[...palco.expressoes.keys()].filter((n) => PECA_LIVE2D.test(n)).map((n) => ({ rotulo: n, marcado: () => palco.expressoes.get(n).alvo > 0.5,
         acao: () => { palco.alternarExpressao(n); atual.ativas = palco.expressoesAtivas(); salvarPersonagem(); desenharAtalhos(); } })), "-", { rotulo: "Roupas...", acao: janelaRoupas }];
     LNUX.abrirMenu(itens, r.left, r.bottom + 4, $("#chip-roupa"));
   }
-  /** Personagem › Roupas: trocar de roupa, esconder peças, trocar a textura de uma peça, acrescentar roupas. */
+  /**
+   * As roupas: num avatar 3D, o Editor de personagem (as peças, as versões e as texturas); num Live2D, as expressões
+   * de roupa que o autor separou.
+   */
   async function janelaRoupas() {
     if (!atual) return;
+    if (atual.tipo === "vrm") { await abrirEditor(atual.id); return; }
     const corpo = el("div", { class: "ajustes" });
-    if (atual.tipo !== "vrm") {
+    {
       const pecas = [...palco.expressoes.keys()].filter((n) => PECA_LIVE2D.test(n));
       corpo.append(el("p", { class: "fraco", style: { margin: 0 } }, "Nos modelos Live2D, as roupas e acessórios que o autor separou ficam nas expressões (como os atalhos do VTube Studio)."),
         ...(pecas.length ? pecas.map((n) => { const c = el("input", { type: "checkbox", checked: palco.expressoes.get(n).alvo > 0.5 });
@@ -1170,74 +1235,12 @@
       await LNUX.dialogo({ titulo: "Roupas de " + atual.perfil.nome, corpo, largo: true, botoes: [{ rotulo: "Fechar", primario: true, valor: null }] });
       return;
     }
-    const salvar = () => C.salvarPersonagem(atual).catch(LNUX.erro);
-    const desenhar = () => {
-      const r = roupaAtual();
-      const linhasRoupas = atual.roupas.map((x) => {
-        const nome = el("input", { class: "lnux-entrada", value: x.nome, "aria-label": "Nome da roupa" });
-        nome.addEventListener("change", () => { x.nome = nome.value.trim() || x.nome; salvar(); atualizarChipRoupa(); });
-        const vestindo = x.id === atual.roupaAtual;
-        return el("div", { class: "linha-roupa" + (vestindo ? " atual" : "") },
-          el("button", { class: "lnux-botao pequeno" + (vestindo ? " primario" : ""), type: "button", disabled: vestindo, onclick: async () => { await vestir(x.id); desenhar(); } }, vestindo ? "Vestindo" : "Vestir"),
-          nome,
-          atual.roupas.length > 1 ? el("button", { class: "lnux-botao pequeno perigo", type: "button", onclick: async () => {
-            if (!(await LNUX.confirmar("Tirar roupa da lista", `Tirar "${x.nome}" desta personagem?`, { rotulo: "Tirar", perigo: true }))) return;
-            atual.roupas = atual.roupas.filter((y) => y !== x);
-            if (vestindo) await vestir(atual.roupas[0].id);
-            await salvar(); atualizarChipRoupa(); desenhar();
-          } }, "Tirar") : null);
-      });
-      const opcoesTextura = [["", "Textura original"], ["arquivo", "Escolher imagem..."],
-        ...(atual.variacoes || []).flatMap((v, i) => Object.keys(v.imagens).map((n) => [`v:${i}:${n}`, `${v.nome} / ${n}`]))];
-      const linhasPecas = palco.pecas.map((pc) => {
-        const c = el("input", { type: "checkbox", checked: pc.visivel });
-        c.addEventListener("change", () => { palco.mostrarPeca(pc.nome, c.checked); r.ocultas = palco.pecasOcultas(); salvar(); });
-        const sel = el("select", { class: "lnux-selecao", "aria-label": "Textura de " + pc.nome }, opcoesTextura.map(([v, n]) => el("option", { value: v }, n)));
-        if (r.texturas[pc.nome]) sel.prepend(el("option", { value: "manter", selected: true }, "Textura trocada"));
-        sel.addEventListener("change", async () => {
-          try {
-            let blob = null;
-            if (sel.value === "arquivo") { const [a] = await LNUX.arquivos.abrir({ titulo: "Textura para " + pc.nome, aceitar: "image/*" }); if (!a) return; blob = await a.blob(); }
-            else if (sel.value.startsWith("v:")) { const [, i, ...n] = sel.value.split(":"); blob = atual.variacoes[+i].imagens[n.join(":")]; }
-            else if (sel.value === "manter") return;
-            if (blob) { await palco.trocarTextura(pc.nome, blob); r.texturas[pc.nome] = blob; }
-            else { palco.voltarTextura(pc.nome); delete r.texturas[pc.nome]; }
-            await salvar();
-          } catch (e) { LNUX.erro(e); }
-        });
-        return el("div", { class: "linha-peca" }, el("label", { class: "lnux-alternar" }, c, pc.nome), sel);
-      });
-      corpo.replaceChildren(
-        el("div", { class: "lnux-rotulo" }, "Roupas (cada uma é um .vrm da mesma personagem)"), ...linhasRoupas,
-        el("div", { class: "linha" }, el("button", { class: "lnux-botao", type: "button", onclick: async () => { await adicionarRoupa(); desenhar(); } }, "Adicionar roupa (.vrm)...")),
-        el("p", { class: "fraco pequeno", style: { margin: 0 } }, "No VRoid Studio, vista outra roupa na mesma personagem e exporte de novo como VRM; depois adicione aqui. Pela conversa também dá: \"troca de roupa\"."),
-        el("div", { class: "lnux-rotulo" }, `Peças de "${r.nome}"`),
-        ...(linhasPecas.length ? linhasPecas : [el("p", { class: "fraco", style: { margin: 0 } }, "Este modelo não tem peças de roupa separadas.")]),
-        el("p", { class: "fraco pequeno", style: { margin: 0 } }, "Esconder uma peça pode mostrar o corpo sem acabamento (o VRoid apaga a pele que a roupa cobre). A textura nova precisa ser do mesmo molde da peça, como as cores que vêm nos pacotes de roupa do VRoid; se o modelo foi exportado com as texturas juntas num atlas, ela não encaixa."),
-        el("div", { class: "linha" }, el("button", { class: "lnux-botao", type: "button", onclick: async () => {
-          const arqs = await LNUX.arquivos.abrir({ titulo: "Texturas (um ZIP de roupa do VRoid ou imagens)", aceitar: ".zip,image/*", multiplos: true });
-          if (!arqs.length) return;
-          const mapa = new Map();
-          for (const a of arqs) {
-            if (/\.zip$/i.test(a.nome)) for (const [c, b] of await C.pacoteDoZip(await a.blob())) mapa.set(c, b);
-            else mapa.set("Imagens/" + a.nome, await a.blob());
-          }
-          const novas = C.variacoesDoPacote(mapa);
-          atual.variacoes = [...(atual.variacoes || []), ...novas];
-          await salvar();
-          LNUX.aviso(`${novas.length} jogo(s) de texturas guardado(s).`, "ok");
-          desenhar();
-        } }, "Guardar texturas para trocar (ZIP ou imagens)..."),
-        (atual.variacoes || []).length ? el("span", { class: "fraco pequeno" }, `${atual.variacoes.length} jogo(s): ${atual.variacoes.map((v) => v.nome).join(", ")}`) : null));
-    };
-    desenhar();
-    await LNUX.dialogo({ titulo: "Roupas de " + atual.perfil.nome, corpo, largo: true, botoes: [{ rotulo: "Fechar", primario: true, valor: null }] });
   }
   /** "Troca de roupa" na conversa: veste a próxima (sem gastar tokens). */
   async function pedidoDeRoupa(texto) {
     if (!atual || atual.tipo !== "vrm") return null;
     if (!/\b(troc|mud|vist|veste|coloc|bot|põe|poe)\w*\b.{0,25}\b(roupa|outfit|look|vestido|traje|figurino)\b/i.test(texto)) return null;
-    if (atual.roupas.length < 2) return "[pensativa] Por enquanto eu só tenho esta roupa... Dá para me dar outra em Personagem › Roupas (um .vrm meu, exportado do VRoid com outra roupa).";
+    if (atual.roupas.length < 2) return "[pensativa] Por enquanto eu só tenho esta roupa... Dá para me dar outra no Editor de personagem (um .vrm meu, exportado do VRoid com outra roupa).";
     const i = atual.roupas.findIndex((r) => r.id === atual.roupaAtual);
     const prox = atual.roupas[(i + 1) % atual.roupas.length];
     await vestir(prox.id);
@@ -2053,7 +2056,7 @@
     live2d = null;
     montarTelaDoJogo();
     await mostrarVazio();
-    C.webc.montar({ conversao: ctxConversao, salas: ctxSalas, loja: ctxLoja, sala: () => sala, sairDaSala: () => sairDaSala(false), mochila: () => montarMochila(),
+    C.webc.montar({ conversao: ctxConversao, editor: ctxEditor, salas: ctxSalas, loja: ctxLoja, sala: () => sala, sairDaSala: () => sairDaSala(false), mochila: () => montarMochila(),
       conversar: () => { if (sala && sala.dentro) sala.sair(); history.replaceState(null, "", location.pathname + location.search + "#modo=conversa"); location.reload(); } });
     ligarCabecalhoDoJogo();
     atualizarSala();
@@ -2097,12 +2100,13 @@
       { rotulo: "Importar pasta...", acao: () => importar("pasta") },
       { rotulo: "Loja: personagens, mapas e animações...", acao: () => (jogando() && C.webc ? C.webc.ir("loja") : abrirLoja()), ativo: () => lojaDisponivel },
       { rotulo: "Trocar de personagem...", atalho: "Ctrl+P", acao: janelaTrocar },
+      { rotulo: "Editor de personagem: trocar e alterar o avatar...", acao: () => abrirEditor().catch(LNUX.erro) },
       "-",
       { rotulo: "Perfil e personalidade...", acao: janelaPerfil, ativo: comPersonagem },
       { rotulo: "Emoções e expressões...", acao: janelaEmocoes, ativo: comPersonagem },
       { rotulo: "Áreas de toque...", acao: editarZonas, ativo: comPersonagem },
       { rotulo: "Voz desta personagem...", acao: () => janelaVoz(true), ativo: comPersonagem },
-      { rotulo: "Roupas...", acao: janelaRoupas, ativo: comPersonagem },
+      { rotulo: "Roupas (Live2D)...", acao: janelaRoupas, ativo: () => !!atual && atual.tipo !== "vrm" },
       "-",
       { rotulo: "Exportar personagem (ZIP)...", acao: exportarPersonagem, ativo: comPersonagem },
       { rotulo: "Apagar esta personagem...", acao: apagarPersonagem, ativo: comPersonagem },
@@ -2273,7 +2277,7 @@
 
   // Para os testes automáticos e para quem quiser mexer pelo console
   window.Companhia = {
-    palco, ia, voz, mem, enviar, abrirPersonagem, get jogo() { return jogo; }, importarPacote, tentarNucleo, instalarNucleo, vestir, janelaRoupas, captura, estudio, janelaSala, abrirLoja, usarDaLoja, videos,
+    palco, ia, voz, mem, enviar, abrirPersonagem, get jogo() { return jogo; }, importarPacote, tentarNucleo, instalarNucleo, vestir, janelaRoupas, abrirEditor, captura, estudio, janelaSala, abrirLoja, usarDaLoja, videos,
     get lojaDisponivel() { return lojaDisponivel; },
     get sala() { return sala; }, get modo() { return MODO; },
     get atual() { return atual; }, get estado() { return est; }, get live2d() { return live2d; }, get respondendo() { return respondendo; }, get pronto() { return pronto; },
