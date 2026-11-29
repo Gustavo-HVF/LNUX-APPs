@@ -76,7 +76,7 @@
   const listaMsgs = $("#mensagens");
   const campo = $("#texto");
   // Os painéis do menu Movimento (js/estudio.js)
-  const estudio = C.Estudio({ area: palcoArea, captura, get palco() { return palcoAtivo; }, atual: () => atual, salvar: () => salvarPersonagem(), aoMudar: () => atualizarChipMovimento(),
+  const estudio = C.Estudio({ abrirConversao: (tipo, arquivos) => abrirConversao(tipo, arquivos), area: palcoArea, captura, get palco() { return palcoAtivo; }, atual: () => atual, salvar: () => salvarPersonagem(), aoMudar: () => atualizarChipMovimento(),
     // numa sala, o cenário é o dela: só quem criou mexe nele, e o ajuste vai para todos
     naSala: () => (sala && sala.dentro ? { dono: !!sala.chave, mapa: !!(sala.info && sala.info.mapa) } : null),
     ajusteDaSala: (ajuste) => { if (sala) sala.mandarAjuste(ajuste).catch(LNUX.erro); } });
@@ -589,15 +589,17 @@
         if (!files.length) return;
         arquivos = C.pacoteDaPasta(files);
       } else {
-        const avatar = origem === "avatar";
-        const [a] = await LNUX.arquivos.abrir({ titulo: avatar ? "Importar avatar do Unity ou do Blender (.unitypackage, .fbx, .glb, .blend ou um ZIP com eles)" : "Importar personagem (ZIP, .vrm, .blend, .unitypackage ou .model3.json)",
-          aceitar: avatar ? C.avatar.ACEITAR + ",.zip" : (LNUX.ponte.disponivel ? ".zip,.vrm,.json," : ".zip,.vrm,") + C.avatar.ACEITAR });
+        const [a] = await LNUX.arquivos.abrir({ titulo: "Importar personagem (ZIP, .vrm ou .model3.json)", aceitar: LNUX.ponte.disponivel ? ".zip,.vrm,.json" : ".zip,.vrm" });
         if (!a) return;
         if (/\.json$/i.test(a.nome)) {
           if (a.origem !== "ponte") throw new Error("Pelo navegador, escolha o ZIP ou use Importar pasta.");
           const prog = LNUX.progresso("Lendo a pasta do modelo");
           try { arquivos = await C.pacoteDaPonte(a.caminho, (f, n) => prog.definir(f, n)); } finally { prog.fechar(); }
-        } else ({ arquivos, zip } = await pacoteDoArquivo(a.nome, await a.blob()));
+        } else {
+          const r = await pacoteDoArquivo(a.nome, await a.blob());
+          if (r.converter) { mandarParaConversao("avatar", [a]); return; }
+          ({ arquivos, zip } = r);
+        }
       }
       palco.continuar();
       if (!arquivos) return; // desistiu na conversão do avatar
@@ -611,17 +613,16 @@
    */
   async function pacoteDoArquivo(nome, blob, { avatar = true } = {}) {
     if (/\.vrm$/i.test(nome)) return { arquivos: new Map([[nome, blob]]), zip: null };
-    if (/\.unitypackage$/i.test(nome)) return { arquivos: await pacoteDoAvatar(await C.lerUnityPackage(blob), LNUX.nomeSemExtensao(nome)), zip: null };
+    // avatares de outros programas: só na página Conversão ({converter: true} → quem chamou manda para lá)
+    if (/\.unitypackage$/i.test(nome)) return { converter: true };
     if (C.avatar.MODELO.test(nome)) {
       // um .glb pode já ser um VRM (só com o nome trocado)
-      if (/\.glb$/i.test(nome)) { try { await C.lerMetaVRM(blob); return { arquivos: new Map([[nome.replace(/\.glb$/i, ".vrm"), blob]]), zip: null }; } catch (e) { /* um .glb comum: converte */ } }
-      return { arquivos: await pacoteDoAvatar(new Map([[nome, blob]]), LNUX.nomeSemExtensao(nome)), zip: null };
+      if (/\.glb$/i.test(nome)) { try { await C.lerMetaVRM(blob); return { arquivos: new Map([[nome.replace(/\.glb$/i, ".vrm"), blob]]), zip: null }; } catch (e) { /* um .glb comum: precisa converter */ } }
+      return { converter: true };
     }
     const arquivos = await C.pacoteDoZip(blob), nomes = [...arquivos.keys()].filter((n) => !/(^|\/)(__MACOSX|\.)/.test(n));
     if (avatar && !nomes.some((n) => /\.(vrm|model3\.json|vroidcustomitem|moc)$/i.test(n) || /(^|\/)model\.json$/i.test(n))) {
-      const pacote = nomes.filter((n) => /\.unitypackage$/i.test(n)).sort((a, b) => arquivos.get(b).size - arquivos.get(a).size)[0];
-      if (pacote) return { arquivos: await pacoteDoAvatar(await C.lerUnityPackage(arquivos.get(pacote)), LNUX.nomeSemExtensao(pacote.split("/").pop())), zip: null };
-      if (nomes.some((n) => C.avatar.MODELO.test(n))) return { arquivos: await pacoteDoAvatar(arquivos, LNUX.nomeSemExtensao(nome)), zip: null };
+      if (nomes.some((n) => /\.unitypackage$/i.test(n) || C.avatar.MODELO.test(n))) return { converter: true };
     }
     return { arquivos, zip: blob };
   }
@@ -629,7 +630,7 @@
    * O avatar de um pacote do Unity (ou um .fbx/.glb com as texturas ao lado) → Map com o .vrm pronto para importar.
    * Se o pacote já traz um .vrm, é ele. Senão escolhe o modelo, converte (js/avatar.js) e mostra o que saiu.
    */
-  async function pacoteDoAvatar(arquivos, nome) {
+  async function pacoteDoAvatar(arquivos, nome, { pagina = false, texturas = null, ajudaIA = false, _ossos = null, _papeis = null } = {}) {
     const nomes = [...arquivos.keys()].filter((n) => !/(^|\/)(__MACOSX|\.)/.test(n));
     const vrms = nomes.filter((n) => /\.vrm$/i.test(n));
     if (vrms.length) return new Map(vrms.map((n) => [n.split("/").pop(), arquivos.get(n)]));
@@ -641,50 +642,52 @@
     // um pacote com vários modelos (a personagem, as roupas, os itens, às vezes um cenário): cada um ganha um papel
     let principal = candidatos[0], juntos = [], comoItem = [], comoCenario = [];
     const cenas = C.unityCena ? C.unityCena.cenas(arquivos) : [];
-    if (candidatos.length > 1 || cenas.length) {
+    if (_papeis) ({ principal, juntos } = _papeis); // (de novo, com outros ossos: os mesmos papéis de antes)
+    else if (candidatos.length > 1 || cenas.length) {
       const papeis = await papeisDoPacote(arquivos, candidatos, cenas);
       if (!papeis) return null;
       ({ principal, juntos, comoItem, comoCenario } = papeis);
     }
-    const extrasFeitos = await importarExtrasDoPacote(arquivos, comoItem, comoCenario);
+    const extrasFeitos = _papeis ? [] : await importarExtrasDoPacote(arquivos, comoItem, comoCenario);
     if (!principal) {
       if (extrasFeitos.length) LNUX.aviso(C.t("Do pacote: {lista}.", { lista: extrasFeitos.join(", ") }), "ok");
       return null;
     }
     // converte; se o esqueleto não for reconhecido (ou a pessoa pedir no resumo), escolhe os ossos à mão e converte de novo
-    let ossos = null;
+    let ossos = _ossos || null;
     for (;;) {
     const prog = LNUX.progresso("Convertendo o avatar para VRM");
     let r;
     try {
       await LNUX.esperar(40); // a janela aparece antes do trabalho pesado
-      r = await C.avatar.paraVRM(arquivos, principal, { nome: candidatos.length > 1 ? LNUX.nomeSemExtensao(principal.split("/").pop()) : nome, juntos, ossos, aoProgresso: (f, t) => prog.definir(f, t) });
+      r = await C.avatar.paraVRM(arquivos, principal, { nome: candidatos.length > 1 ? LNUX.nomeSemExtensao(principal.split("/").pop()) : nome, juntos, ossos, texturas, ajudaIA, aoProgresso: (f, t) => prog.definir(f, t) });
     } catch (e) {
       prog.fechar();
       if (!e.semEsqueleto || !e.ossosDoModelo || !e.ossosDoModelo.length) throw e;
-      const escolha = await escolherOssos(e.ossosDoModelo, { ...e.palpite, ...(ossos || {}) }, e.message);
+      // a ajuda da IA (página Conversão): um palpite dos ossos que faltam, que a pessoa confere na janela
+      let sugestao = {}, motivo = e.message;
+      if (ajudaIA && !ossos && C.ajudaIA && C.ajudaIA.disponivel()) {
+        const p2 = LNUX.progresso(C.t("Perguntando à IA os ossos..."));
+        try { sugestao = await C.ajudaIA.ossos(e.ossosDoModelo, e.palpite); motivo = C.t("A IA ({ia}) sugeriu os ossos abaixo: confira e converta.", { ia: C.ajudaIA.qual() }); }
+        catch (x) { motivo += " " + C.t("(A IA não ajudou: {erro})", { erro: (x && x.message) || x }); }
+        finally { p2.fechar(); }
+      }
+      const escolha = await escolherOssos(e.ossosDoModelo, { ...e.palpite, ...sugestao, ...(ossos || {}) }, motivo);
       if (!escolha) return null;
       ossos = escolha;
       continue;
     } finally { prog.fechar(); }
     const x = r.resumo, item = (...t) => el("li", {}, ...t);
+    const montarSaida = () => {
+      const saida = new Map([[r.nome.replace(/[\\/:*?"<>|]/g, "_") + ".vrm", r.vrm]]);
+      // as outras peles e cores do pacote (os .mat que não foram usados): viram variações em Personagem › Roupas
+      for (const v of r.variacoes || []) for (const [n, b] of Object.entries(v.imagens)) saida.set(`${v.nome.replace(/[\\/:*?"<>|]/g, "_")}/${n}`, b);
+      return saida;
+    };
+    // na página Conversão, o resumo aparece na própria página (com a prévia, baixar e usar)
+    if (pagina) return { saida: montarSaida(), r, resumo: () => resumoDoAvatar(r, extrasFeitos), refazerOssos: async () => { const esc = await escolherOssos(x.ossosDoModelo, x.mapaOssos, null); return esc ? pacoteDoAvatar(arquivos, nome, { pagina, texturas, ajudaIA, _ossos: esc, _papeis: { principal, juntos } }) : null; }, extras: extrasFeitos };
     const ok = await LNUX.dialogo({ titulo: `Avatar convertido: ${r.nome}`, largo: true,
-      corpo: el("div", { class: "ajustes", id: "avatar-convertido" },
-        el("ul", { style: { margin: 0, paddingLeft: "20px", display: "grid", gap: "4px" } },
-          item(el("b", {}, "Esqueleto: "), `${x.ossos} ossos reconhecidos ${x.comoMapeou}, ${x.olhos ? "com" : "sem"} os olhos e ${x.dedos ? `com os dedos (${x.dedos} ossos)` : "sem os dedos"}; ${x.altura.toLocaleString("pt-BR")} m de altura` + (x.poseEmT ? `; braços e pernas postos na pose em T (${x.poseEmT}°)` : "") + "."),
-          item(el("b", {}, "Rosto: "), x.expressoes.length ? `${x.expressoes.length} ${x.expressoes.length > 1 ? "expressões" : "expressão"} (${x.expressoes.join(", ")})${x.atalhos.length ? ` e ${x.atalhos.length} ${x.atalhos.length > 1 ? "atalhos" : "atalho"} (${x.atalhos.join(", ")})` : ""}, das ${x.formas} formas do modelo.` : x.formas ? `nenhuma das ${x.formas} formas do rosto tem um nome que eu conheça: ela não vai mexer a boca nem piscar.` : "o modelo não tem formas de rosto: ela não vai mexer a boca nem piscar."),
-          item(el("b", {}, "Materiais: "), `${x.comTextura} de ${x.materiais} com textura${x.doUnity ? ` (${x.doUnity} pelos materiais do Unity${x.pelaCena ? C.t(", {n} como a cena do Unity põe", { n: x.pelaCena }) : ""})` : ""}.`),
-          item(el("b", {}, "Shaders: "), x.shaders && x.shaders.nomes.length
-            ? C.t("{n} material(is) traduzidos do shader do Unity ({lista}): sombra, brilho na borda, contorno, relevo e metal quando o material usa.", { n: x.shaders.traduzidos, lista: [...new Set(x.shaders.nomes.map((s) => s.nome + " — " + C.t({ toon: "desenho", pbr: "realista", unlit: "sem luz", desconhecido: "não reconhecido" }[s.familia])))].slice(0, 4).join("; ") })
-            : C.t("o pacote não diz o shader (ou ele não está na biblioteca: Personagem › Shaders do Unity). Ficou no estilo das personagens VRoid.")),
-          x.variacoes ? item(el("b", {}, "Versões: "), C.t("{n} material(is) têm outras versões no pacote (outro tom de pele, outra cor): elas vão para Personagem › Roupas › Textura de cada peça, em vez de se misturarem.", { n: x.variacoes })) : null,
-          x.pecasJuntas ? item(el("b", {}, "Peças juntas: "), C.t("{n} modelo(s) do pacote vestidos na personagem (roupas e acessórios).", { n: x.pecasJuntas })) : null,
-          extrasFeitos.length ? item(el("b", {}, "Também do pacote: "), extrasFeitos.join(", ") + ".") : null,
-          item(el("b", {}, "Balanço: "), x.balanco.length ? x.balanco.join(", ") + "." : "nenhum osso de cabelo, saia ou rabo reconhecido pelo nome."),
-          item(el("b", {}, "Arquivo: "), `${LNUX.bytes(x.tamanho)}, ${x.triangulos.toLocaleString("pt-BR")} triângulos.`)),
-        r.avisos.length ? el("div", { class: "fraco" }, r.avisos.map((a) => el("p", { style: { margin: "4px 0 0" } }, "⚠ " + a))) : null,
-        el("p", { class: "fraco pequeno", style: { margin: 0 } }, "Não vêm: os efeitos que dependem do código do shader (glitter, dissolve, AudioLink, matcap e rampa), as físicas do VRChat e as peças ligadas e desligadas pelo prefab (esconda as que sobrarem em Personagem › Roupas). " +
-          "O pacote não diz a licença: avatares comprados quase nunca deixam redistribuir. A personagem fica só neste aparelho, marcada como \"não redistribuir\"; confira os termos de quem fez antes de mostrar para outras pessoas.")),
+      corpo: resumoDoAvatar(r, extrasFeitos),
       botoes: [{ rotulo: "Cancelar", valor: false }, { rotulo: "Escolher os ossos...", valor: "ossos" }, { rotulo: "Importar", primario: true, valor: true }] });
     if (ok === "ossos") {
       const escolha = await escolherOssos(x.ossosDoModelo, x.mapaOssos, null);
@@ -692,12 +695,63 @@
       continue;
     }
     if (!ok) return null;
-    const saida = new Map([[r.nome.replace(/[\\/:*?"<>|]/g, "_") + ".vrm", r.vrm]]);
-    // as outras peles e cores do pacote (os .mat que não foram usados): viram variações em Personagem › Roupas
-    for (const v of r.variacoes || []) for (const [n, b] of Object.entries(v.imagens)) saida.set(`${v.nome.replace(/[\\/:*?"<>|]/g, "_")}/${n}`, b);
-    return saida;
+    return montarSaida();
     }
   }
+  /**
+   * Abre a Conversão (a página do site; no modo conversa, numa janela com o mesmo conteúdo). tipo: "avatar" | "mapa" | "";
+   * arquivos: [{nome, blob()}] já escolhidos (soltos no palco, escolhidos em Importar).
+   */
+  async function abrirConversao(tipo = "", arquivos = []) {
+    if (jogando() && C.webc && C.webc.ir) { C.webc.ir("conversao", { tipo, arquivos }); return; }
+    await C.prepararVRM(); // (no modo conversa o three.js só vem quando preciso)
+    const fundo = el("div", { class: "conversao-janela", role: "dialog", "aria-modal": "true", "aria-label": C.t("Conversão") });
+    const fechar = el("button", { type: "button", class: "lnux-botao conversao-janela-fechar", onclick: () => { pagina.fechar(); fundo.remove(); } }, C.t("Fechar"));
+    fundo.append(fechar);
+    document.body.append(fundo);
+    const pagina = C.abrirConversao(fundo, ctxConversao, { tipo, arquivos });
+  }
+  /** O arquivo precisa ir para a Conversão (um avatar do Unity, um .fbx, um .blend...): avisa e abre. */
+  function mandarParaConversao(tipo, arquivos) {
+    LNUX.aviso(C.t("Avatares e mapas de outros programas são convertidos na página Conversão: abrindo com o arquivo."), "ok", 6000);
+    abrirConversao(tipo, arquivos).catch(LNUX.erro);
+  }
+  /**
+   * A página Conversão do site (js/conversao.js): converter avatares e mapas, ver antes, baixar ou usar. Os arquivos
+   * entram aqui (e só aqui): .unitypackage, .fbx, .glb, .blend, ZIP; mapas também .obj, .dae, .stl, .ply...
+   */
+  const ctxConversao = {
+    abrirShaders: () => abrirShaders(),
+    /** Um avatar → {saida (Map com o .vrm e as variações), r (o resultado do conversor: resumo, avisos), refazerOssos()} ou null. */
+    async converterAvatar(a, opcoes) {
+      const blob = await a.blob();
+      let nome = LNUX.nomeSemExtensao(a.nome);
+      if (/\.vrm$/i.test(a.nome)) return { saida: new Map([[a.nome, blob]]), r: null };
+      let arquivos;
+      if (/\.unitypackage$/i.test(a.nome)) arquivos = await C.lerUnityPackage(blob);
+      else if (/\.zip$/i.test(a.nome)) {
+        const z = await C.pacoteDoZip(blob), nomes = [...z.keys()];
+        const vrm = nomes.find((n) => /\.vrm$/i.test(n));
+        if (vrm) return { saida: new Map([[vrm.split("/").pop(), z.get(vrm)]]), r: null };
+        const pac = nomes.filter((n) => /\.unitypackage$/i.test(n)).sort((x, y) => z.get(y).size - z.get(x).size)[0];
+        arquivos = pac ? await C.lerUnityPackage(z.get(pac)) : z;
+        if (pac) nome = LNUX.nomeSemExtensao(pac.split("/").pop()); // (o nome do pacote de dentro, como os do BOOTH)
+      } else arquivos = new Map([[a.nome, blob]]);
+      const r = await pacoteDoAvatar(arquivos, nome, { pagina: true, ...opcoes });
+      return r instanceof Map ? { saida: r, r: null } : r; // (o pacote já trazia um .vrm)
+    },
+    /** Importa o avatar convertido como personagem (e abre). */
+    async usarAvatar(saida) { const p = await importarPacote(saida, null); return p; },
+    /** Um mapa (Map nome → Blob) → {glb, nome, triangulos, avisos, como} ou null. */
+    converterMapa: (entrada, nome) => estudio.converterEntrada(entrada, nome),
+    /** Guarda o mapa em Movimento › Cenário e, com uma personagem 3D aberta, abre nele. */
+    async usarMapa(r) {
+      const arquivo = r.nome + ".glb";
+      const reg = await C.mapas.guardar(r.nome, new Map([[arquivo, r.glb]]), arquivo);
+      if (atual && atual.tipo === "vrm") { await estudio.abrirMapaGuardado(reg.id, { avisar: false }); estudio.atualizar(); return { aberto: true, reg }; }
+      return { aberto: false, reg };
+    },
+  };
   /** Personagem › Shaders do Unity: a biblioteca de shaders (carregar .shader ou o .unitypackage deles, ver, tirar). */
   async function abrirShaders() {
     const lista = el("div", { class: "ajustes", id: "lista-shaders", style: { maxHeight: "45vh", overflow: "auto" } });
@@ -766,6 +820,26 @@
         }, valor: () => ler() }] });
     return r || null;
   }
+  /** O resumo de um avatar convertido (a janela antiga e a página Conversão): esqueleto, rosto, materiais, shaders... */
+  function resumoDoAvatar(r, extrasFeitos = []) {
+    const x = r.resumo, item = (...t) => el("li", {}, ...t);
+    return el("div", { class: "ajustes", id: "avatar-convertido" },
+      el("ul", { style: { margin: 0, paddingLeft: "20px", display: "grid", gap: "4px" } },
+        item(el("b", {}, "Esqueleto: "), `${x.ossos} ossos reconhecidos ${x.comoMapeou}, ${x.olhos ? "com" : "sem"} os olhos e ${x.dedos ? `com os dedos (${x.dedos} ossos)` : "sem os dedos"}; ${x.altura.toLocaleString("pt-BR")} m de altura` + (x.poseEmT ? `; braços e pernas postos na pose em T (${x.poseEmT}°)` : "") + "."),
+        item(el("b", {}, "Rosto: "), x.expressoes.length ? `${x.expressoes.length} ${x.expressoes.length > 1 ? "expressões" : "expressão"} (${x.expressoes.join(", ")})${x.atalhos.length ? ` e ${x.atalhos.length} ${x.atalhos.length > 1 ? "atalhos" : "atalho"} (${x.atalhos.join(", ")})` : ""}, das ${x.formas} formas do modelo.` : x.formas ? `nenhuma das ${x.formas} formas do rosto tem um nome que eu conheça: ela não vai mexer a boca nem piscar.` : "o modelo não tem formas de rosto: ela não vai mexer a boca nem piscar."),
+        item(el("b", {}, "Materiais: "), `${x.comTextura} de ${x.materiais} com textura${x.doUnity ? ` (${x.doUnity} pelos materiais do Unity${x.pelaCena ? C.t(", {n} como a cena do Unity põe", { n: x.pelaCena }) : ""})` : ""}.`),
+        item(el("b", {}, "Shaders: "), x.shaders && x.shaders.nomes.length
+          ? C.t("{n} material(is) traduzidos do shader do Unity ({lista}): sombra, brilho na borda, contorno, relevo e metal quando o material usa.", { n: x.shaders.traduzidos, lista: [...new Set(x.shaders.nomes.map((s) => s.nome + " — " + C.t({ toon: "desenho", pbr: "realista", unlit: "sem luz", desconhecido: "não reconhecido" }[s.familia])))].slice(0, 4).join("; ") })
+          : C.t("o pacote não diz o shader (ou ele não está na biblioteca: Personagem › Shaders do Unity). Ficou no estilo das personagens VRoid.")),
+        x.variacoes ? item(el("b", {}, "Versões: "), C.t("{n} material(is) têm outras versões no pacote (outro tom de pele, outra cor): elas vão para Personagem › Roupas › Textura de cada peça, em vez de se misturarem.", { n: x.variacoes })) : null,
+        x.pecasJuntas ? item(el("b", {}, "Peças juntas: "), C.t("{n} modelo(s) do pacote vestidos na personagem (roupas e acessórios).", { n: x.pecasJuntas })) : null,
+        extrasFeitos.length ? item(el("b", {}, "Também do pacote: "), extrasFeitos.join(", ") + ".") : null,
+        item(el("b", {}, "Balanço: "), x.balanco.length ? x.balanco.join(", ") + "." : "nenhum osso de cabelo, saia ou rabo reconhecido pelo nome."),
+        item(el("b", {}, "Arquivo: "), `${LNUX.bytes(x.tamanho)}, ${x.triangulos.toLocaleString("pt-BR")} triângulos.`)),
+      r.avisos.length ? el("div", { class: "fraco" }, r.avisos.map((a) => el("p", { style: { margin: "4px 0 0" } }, "⚠ " + a))) : null,
+      el("p", { class: "fraco pequeno", style: { margin: 0 } }, "Não vêm: os efeitos que dependem do código do shader (glitter, dissolve, AudioLink, matcap e rampa), as físicas do VRChat e as peças ligadas e desligadas pelo prefab (esconda as que sobrarem em Personagem › Roupas). " +
+        "O pacote não diz a licença: avatares comprados quase nunca deixam redistribuir. A personagem fica só neste aparelho, marcada como \"não redistribuir\"; confira os termos de quem fez antes de mostrar para outras pessoas."));
+  }
   /**
    * A janela "O que é cada modelo?": um papel para cada modelo do pacote (e cada cena do Unity). Devolve
    * {principal, juntos, comoItem, comoCenario} (principal: null quando nenhum é a personagem) ou null se desistiu.
@@ -774,10 +848,15 @@
     const metas = arquivos.metas || new Map();
     const pessoa = (n) => metas.has(n) && C.avatar.lerMetaDoModelo(metas.get(n)).pessoa;
     const nomeDe = (n) => n.split("/").pop();
+    // a pasta da personagem (Assets/<pasta do avatar>): o que vem de outra pasta costuma ser de outro pacote junto
+    // (sistemas de locomoção como o GoGo Loco, marcadores, outros bonecos) — fica de fora, a não ser que a pessoa escolha
+    const pastaDe = (n) => n.split("/").slice(0, 2).join("/") + "/";
+    const pastaPrincipal = candidatos.length ? pastaDe(candidatos[0]) : "";
     const palpite = (n, i) => {
       const b = nomeDe(n);
       if (/anim|motion|pose|collider|effect|particle|_lod\d/i.test(b)) return "nao";
       if (i === 0) return "personagem";
+      if (pastaPrincipal && !n.startsWith(pastaPrincipal)) return "nao";
       if (/cloth|outfit|dress|skirt|shirt|jacket|coat|pants|shorts|shoe|boot|sock|glove|hat|cap|hood|hair|ribbon|bow|accessor|acc_|_acc|glass|earring|necklace|choker|tail|ear|wing|horn|armor|roupa|cabelo|sapato|chapeu|saia|vestido|衣|服|髪|靴|帽/i.test(b)) return "junto";
       if (/world|stage|room|scene|map|terrain|level|house|building|cenario|mapa|sala/i.test(b)) return "cenario";
       if (pessoa(n)) return "nao"; // outra versão da personagem
@@ -878,15 +957,8 @@
       try {
         const dentro = await C.lerUnityPackage(await pacote.blob());
         // um mundo (só cena, sem nenhum modelo de pessoa) sem personagem 3D aberta: explica onde ele entra
-        if (!noPalco3D && !C.avatar.pareceAvatar(dentro) && !C.avatar.candidatos(dentro).length && C.unityCena && C.unityCena.cenas(dentro).length) {
-          LNUX.aviso(C.t("Esse pacote é um mundo (uma cena do Unity): abra uma personagem VRoid (.vrm) e solte de novo, ou use Movimento › Cenário."), "alerta", 10000);
-          return;
-        }
-        if (!noPalco3D || C.avatar.pareceAvatar(dentro)) {
-          const convertido = await pacoteDoAvatar(dentro, LNUX.nomeSemExtensao(pacote.nome));
-          if (convertido) await importarPacote(convertido, null);
-          return;
-        }
+        if (!C.avatar.pareceAvatar(dentro) && C.unityCena && C.unityCena.cenas(dentro).length && !C.avatar.candidatos(dentro).length) { mandarParaConversao("mapa", [pacote]); return; }
+        if (!noPalco3D || C.avatar.pareceAvatar(dentro)) { mandarParaConversao("avatar", [pacote]); return; }
       } catch (e) { if (!noPalco3D || e.semEsqueleto !== true) { erroAoImportar(e); return; } }
     }
     if (outros.length && noPalco3D) { soltarNoPalco3D(outros).catch(LNUX.erro); return; }
@@ -894,15 +966,23 @@
     if (!a) { LNUX.aviso(outros.length ? "Movimentos e cenários são para personagens VRoid (.vrm): abra uma primeiro." : "Solte o ZIP do modelo, o arquivo .vrm ou o avatar (.unitypackage, .fbx) — ou use Personagem › Importar pasta.", "alerta"); return; }
     palco.pausar();
     let arquivos, zip = null;
-    try { ({ arquivos, zip } = await pacoteDoArquivo(a.nome, await a.blob(), { avatar: !noPalco3D })); }
-    catch (e) { palco.continuar(); erroAoImportar(e); return; }
+    try {
+      const r = await pacoteDoArquivo(a.nome, await a.blob(), { avatar: !noPalco3D });
+      if (r.converter) { palco.continuar(); mandarParaConversao("avatar", [a]); return; }
+      ({ arquivos, zip } = r);
+    } catch (e) { palco.continuar(); erroAoImportar(e); return; }
     palco.continuar();
     if (!arquivos) return;
     // um ZIP só de movimentos (ou só com um cenário) solto com uma personagem VRoid aberta
     const nomes = [...arquivos.keys()];
     if (zip && atual && atual.tipo === "vrm" && !nomes.some((n) => /\.(vrm|model3\.json|vroidcustomitem)$/i.test(n))) {
       if (nomes.some((n) => /\.(vrma|bvh)$/i.test(n)) || (nomes.some((n) => /\.fbx$/i.test(n)) && !nomes.some((n) => /\.(png|jpe?g)$/i.test(n)))) { estudio.receberMovimentos(new Map([[a.nome, zip]])).catch(LNUX.erro); return; }
-      if (nomes.some((n) => C.conversor.MODELO.test(n))) { estudio.receberMapa(new Map([[a.nome, zip]]), LNUX.nomeSemExtensao(a.nome)).catch(LNUX.erro); return; }
+      if (nomes.some((n) => C.conversor.MODELO.test(n))) {
+        // um ZIP com um .glb pronto abre direto; os outros formatos passam pela Conversão
+        if (nomes.every((n) => !C.conversor.MODELO.test(n) || /\.(glb|gltf)$/i.test(n))) estudio.receberMapa(new Map([[a.nome, zip]]), LNUX.nomeSemExtensao(a.nome)).catch(LNUX.erro);
+        else mandarParaConversao("mapa", [a]);
+        return;
+      }
     }
     try { await importarPacote(arquivos, zip); } catch (e) { erroAoImportar(e); }
   });
@@ -914,9 +994,13 @@
     let destino = nomes.every((n) => /\.(vrma|bvh)$/i.test(n)) ? "movimento" : nomes.some((n) => /\.(blend|obj|dae|stl|ply|3ds|3mf|usdz|unitypackage|vrcw)$/i.test(n)) ? "cenario" : null;
     if (!destino) destino = await LNUX.dialogo({ titulo: "O que é esse arquivo?", corpo: `${nomes.join(", ")}: um .fbx ou .glb pode ser um movimento (uma animação para a personagem), um cenário (um mapa para ela andar) ou outra personagem (um avatar com esqueleto, convertido para VRM).`,
       botoes: [{ rotulo: "Cancelar", valor: null }, { rotulo: "Personagem", valor: "personagem" }, { rotulo: "Cenário", valor: "cenario" }, { rotulo: "Movimento", primario: true, valor: "movimento" }] });
-    if (destino === "personagem") { const convertido = await pacoteDoAvatar(mapa, LNUX.nomeSemExtensao(nomes.find((n) => C.avatar.MODELO.test(n)) || nomes[0])); if (convertido) await importarPacote(convertido, null); }
+    if (destino === "personagem") mandarParaConversao("avatar", arqs);
     else if (destino === "movimento") await estudio.receberMovimentos(mapa);
-    else if (destino === "cenario") await estudio.receberMapa(mapa, LNUX.nomeSemExtensao(nomes[0]));
+    else if (destino === "cenario") {
+      // um .glb pronto abre direto; os outros formatos passam pela Conversão
+      if (nomes.every((n) => /\.(glb|gltf|bin|png|jpe?g|webp)$/i.test(n))) await estudio.receberMapa(mapa, LNUX.nomeSemExtensao(nomes[0]));
+      else mandarParaConversao("mapa", arqs);
+    }
   }
 
   // ── Loja (personagens, mundos e animações do servidor) ───────────────
@@ -993,29 +1077,22 @@
     },
     async arquivoDoAparelho(tipo) {
       if (tipo === "personagem") {
-        const [a] = await LNUX.arquivos.abrir({ titulo: "Personagem para publicar (.vrm, ZIP, .unitypackage ou .fbx)", aceitar: ".vrm,.zip,.unitypackage,.fbx,.glb" });
+        const [a] = await LNUX.arquivos.abrir({ titulo: "Personagem para publicar (.vrm ou ZIP com o .vrm)", aceitar: ".vrm,.zip" });
         if (!a) return null;
-        const { arquivos } = await pacoteDoArquivo(a.nome, await a.blob());
+        const r = await pacoteDoArquivo(a.nome, await a.blob());
+        if (r.converter) throw new Error(C.t("Converta o avatar primeiro na página Conversão (o .vrm que sai de lá é o que vai para a loja)."));
+        const { arquivos } = r;
         if (!arquivos) return null;
         const vrm = [...arquivos].find(([n]) => /\.vrm$/i.test(n));
         if (!vrm) throw new Error("Na loja, as personagens são VRM (.vrm): modelos Live2D não entram.");
         return { blob: vrm[1], arquivo: nomeArq(LNUX.nomeSemExtensao(vrm[0].split("/").pop())) + ".vrm", nome: LNUX.nomeSemExtensao(vrm[0].split("/").pop()) };
       }
       if (tipo === "mundo") {
-        const arqs = await LNUX.arquivos.abrir({ titulo: "Mundo para publicar (qualquer formato de cenário; vira .glb)", aceitar: C.conversor.ACEITAR, multiplos: true });
-        if (!arqs.length) return null;
-        const mapa = new Map();
-        for (const a of arqs) mapa.set(a.nome, await a.blob());
-        // um .unitypackage com cena (.unity): a cena montada, com a física (também os mundos sem .fbx, só com as malhas do Unity)
-        const pronto = await C.mapas.preparar(mapa), principal = C.conversor.modelos(pronto)[0], cena = C.unityCena ? C.unityCena.cenas(pronto)[0] : null;
-        if (!principal && !cena) throw new Error("Não achei um modelo de cenário nesses arquivos.");
-        const prog = LNUX.progresso("Convertendo o mundo para .glb");
-        let r;
-        try {
-          r = cena ? await C.conversor.juntarGLB(pronto, { cena, aoProgresso: (f, t) => prog.definir(f, t) })
-            : await C.conversor.paraGLB(pronto, principal, { aoProgresso: (f, t) => prog.definir(f, t) });
-        } finally { prog.fechar(); }
-        if (r.avisos && r.avisos.length) LNUX.aviso(r.avisos.join(" "), "alerta", 12000);
+        // só o .glb pronto: os outros formatos são convertidos antes, na página Conversão
+        const [a] = await LNUX.arquivos.abrir({ titulo: "Mundo para publicar (.glb)", aceitar: ".glb" });
+        if (!a) return null;
+        const arqs = [a];
+        const r = { glb: await a.blob() };
         const nome = LNUX.nomeSemExtensao(arqs[0].nome);
         return { blob: r.glb, arquivo: nomeArq(nome) + ".glb", nome };
       }
@@ -1962,9 +2039,9 @@
   /** As seções da janela Opções, com os itens dos menus de sempre (sem a loja: ela fica no site). */
   function secoesDoJogo() {
     const m = menusDoModo(), itens = (r) => ((m.find((x) => x.rotulo === r) || {}).itens || []);
-    const semLoja = (i) => typeof i === "string" || !/^Loja:/.test(i.rotulo);
+    const semLoja = (i) => typeof i === "string" || !/^(Loja:|Conversão:)/.test(i.rotulo); // (a loja e a Conversão ficam no site)
     return {
-      personagem: [...itens("Personagem").filter(semLoja), "-", ...itens("Movimento").filter((i) => typeof i === "string" || !/^(Andar pelo cenário|Voar|Cenário \(mapa\)|Converter mapa)/.test(i.rotulo))],
+      personagem: [...itens("Personagem").filter(semLoja), "-", ...itens("Movimento").filter((i) => typeof i === "string" || !/^(Andar pelo cenário|Voar|Cenário \(mapa\)|Converter mapa|Conversão)/.test(i.rotulo))],
       sala: itens("Sala").filter(semLoja),
       conta: itens("Conta"),
       ajuda: itens("Ajuda"),
@@ -1976,7 +2053,7 @@
     live2d = null;
     montarTelaDoJogo();
     await mostrarVazio();
-    C.webc.montar({ salas: ctxSalas, loja: ctxLoja, sala: () => sala, sairDaSala: () => sairDaSala(false), mochila: () => montarMochila(),
+    C.webc.montar({ conversao: ctxConversao, salas: ctxSalas, loja: ctxLoja, sala: () => sala, sairDaSala: () => sairDaSala(false), mochila: () => montarMochila(),
       conversar: () => { if (sala && sala.dentro) sala.sair(); history.replaceState(null, "", location.pathname + location.search + "#modo=conversa"); location.reload(); } });
     ligarCabecalhoDoJogo();
     atualizarSala();
@@ -2016,8 +2093,7 @@
   const menus = [
     { rotulo: "Personagem", itens: [
       { rotulo: "Importar ZIP ou .vrm...", atalho: "Ctrl+O", acao: () => importar("zip") },
-      { rotulo: "Importar avatar do Unity ou do Blender (.unitypackage, .fbx, .blend)...", acao: () => importar("avatar") },
-      { rotulo: "Shaders do Unity (para converter avatares)...", acao: () => abrirShaders().catch(LNUX.erro) },
+      { rotulo: "Conversão: avatares e mapas de outros programas...", acao: () => abrirConversao().catch(LNUX.erro) },
       { rotulo: "Importar pasta...", acao: () => importar("pasta") },
       { rotulo: "Loja: personagens, mapas e animações...", acao: () => (jogando() && C.webc ? C.webc.ir("loja") : abrirLoja()), ativo: () => lojaDisponivel },
       { rotulo: "Trocar de personagem...", atalho: "Ctrl+P", acao: janelaTrocar },

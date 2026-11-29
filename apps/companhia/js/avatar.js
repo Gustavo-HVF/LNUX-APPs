@@ -364,7 +364,9 @@
      * Converte o modelo `principal` do pacote (Map caminho → Blob; de um .unitypackage vem com .metas e .guids)
      * num .vrm. Devolve {vrm: Blob, nome, resumo: {...}, avisos: [texto]}.
      */
-    async paraVRM(arquivos, principal, { nome, aoProgresso = () => {}, juntos = [], ossos: ossosEscolhidos = null } = {}) {
+    async paraVRM(arquivos, principal, { nome, aoProgresso = () => {}, juntos = [], ossos: ossosEscolhidos = null, texturas: escolhaTex = null, ajudaIA = false } = {}) {
+      // as texturas (página Conversão): tamanho máximo e formato; "original" (ou nada) mantém PNG/JPEG como vieram
+      const tex = escolhaTex && C.conversor ? C.conversor.texturasEscolhidas(escolhaTex) : null, regravar = !!(tex && tex.formato !== "original");
       await C.prepararVRM();
       const T = window.THREE, V = window.CompanhiaVRM, avisos = [];
       if (ext(principal) === "blend") {
@@ -452,6 +454,15 @@
           const pecas = [];
           o2.traverse((m) => { if (m.isMesh && m.geometry && m.geometry.attributes.position) pecas.push(m); });
           let presas = 0;
+          // feita para este corpo? os ossos das malhas com pele precisam bater (pelo nome) com os da personagem; uma
+          // peça de outro boneco (o casaco de outro avatar que veio no mesmo pacote) fica de fora
+          const ossosDaPeca = new Set();
+          for (const m of pecas) if (m.isSkinnedMesh && m.skeleton) for (const b of m.skeleton.bones) if (b) ossosDaPeca.add(b.name);
+          const batem = [...ossosDaPeca].filter((n) => ossosBase.has(n)).length;
+          if (ossosDaPeca.size && batem < ossosDaPeca.size * 0.6) {
+            avisos.push(`${base(extra)} não foi feito para este corpo (só ${batem} de ${ossosDaPeca.size} ossos batem com os da personagem): ficou de fora.`);
+            continue;
+          }
           for (const m of pecas) {
             if (m.isSkinnedMesh && m.skeleton) {
               const novos = m.skeleton.bones.map((b) => ossosBase.get(b.name));
@@ -464,10 +475,23 @@
                 continue;
               }
             }
-            // uma peça rígida (um chapéu, uma arma): vai no osso da personagem com o nome do osso em que estava
+            // uma peça rígida (um chapéu, uma arma): vai no osso da personagem com o nome do osso em que estava. Uma
+            // malha com pele cujos ossos não batem todos vira uma malha comum (presa a esqueleto de fora, ela quebraria
+            // o arquivo: "setting 'isBone'")
             let pai = m.parent;
             while (pai && !(pai.isBone && ossosBase.has(pai.name))) pai = pai.parent;
-            (pai ? ossosBase.get(pai.name) : objeto).attach(m);
+            let peca = m;
+            if (m.isSkinnedMesh) {
+              peca = new T.Mesh(m.geometry, m.material);
+              peca.name = m.name;
+              m.updateMatrixWorld(true);
+              peca.applyMatrix4(m.matrixWorld);
+              if (m.parent) m.parent.remove(m);
+              objeto.add(peca);
+              objeto.updateMatrixWorld(true);
+              peca.applyMatrix4(new T.Matrix4().copy(objeto.matrixWorld).invert());
+            }
+            (pai ? ossosBase.get(pai.name) : objeto).attach(peca);
             presas++;
           }
           if (presas) pecasJuntas++;
@@ -696,7 +720,12 @@
         const real = caminho.replace(/\u0000dados$/, "");
         const lida = await abrirImagem(arquivos.get(real), real);
         let tex = null;
-        if (lida && lida.direto) {
+        if (lida && lida.direto && regravar) {
+          // vai ser reduzida ou trocada de formato: abre a imagem (em vez de copiar os bytes como vieram)
+          const bmp = await createImageBitmap(lida.direto.blob), tela = document.createElement("canvas");
+          tela.width = bmp.width; tela.height = bmp.height; tela.getContext("2d").drawImage(bmp, 0, 0); bmp.close();
+          tex = new T.CanvasTexture(tela); tex.name = semExt(real);
+        } else if (lida && lida.direto) {
           const tela = document.createElement("canvas");
           tela.width = tela.height = 1; // o conteúdo de verdade entra depois, direto no arquivo (sem regravar a imagem)
           tex = new T.CanvasTexture(tela);
@@ -794,6 +823,25 @@
       };
       for (const m of malhas) m.material = Array.isArray(m.material) ? await Promise.all(m.material.map((x, i) => converter(x, m, i))) : await converter(m.material, m, 0);
       for (const n of porMat.values()) novos.set(n, n); // (para contar e soltar no fim)
+      // a ajuda da IA (página Conversão): a imagem de cor dos materiais que ficaram sem textura
+      if (ajudaIA && C.ajudaIA && C.ajudaIA.disponivel()) {
+        const sem = [...new Set([...novos.values()].filter((n) => !n.map).map((n) => n.name))];
+        const livres = imagens.filter((c) => !usadas.has(c));
+        if (sem.length && livres.length) {
+          try {
+            aoProgresso(0.58, C.t("Perguntando à IA as texturas que faltam..."));
+            const r = await C.ajudaIA.texturas(sem, livres);
+            let ligadas = 0;
+            for (const n of novos.values()) {
+              const c = !n.map && r[n.name];
+              if (!c) continue;
+              const t2 = await texturaDoArquivo(c);
+              if (t2) { n.map = t2; n.color.set(0xffffff); ligadas++; semTextura--; usadas.add(c); }
+            }
+            if (ligadas) avisos.push(C.t("{n} textura(s) ligadas pela IA ({ia}): confira as cores em Personagem › Roupas.", { n: ligadas, ia: C.ajudaIA.qual() }));
+          } catch (e) { avisos.push(C.t("A IA não ajudou nas texturas: {erro}", { erro: (e && e.message) || e })); }
+        }
+      }
       // as outras versões dos materiais usados (peles de outro tom, outras cores): viram variações de textura, para trocar
       // em Personagem › Roupas — em vez de uma ser escolhida pelo nome e misturar com a outra
       const variacoes = [];
@@ -833,7 +881,9 @@
       const cena = new T.Scene();
       cena.add(raiz);
       cena.updateMatrixWorld(true);
-      const buffer = await new V.GLTFExporter().parseAsync(cena, { binary: true, onlyVisible: true, maxTextureSize: 4096 });
+      if (C.conversor && C.conversor.consertarPeles) C.conversor.consertarPeles(cena); // nenhuma pele presa a ossos de fora do arquivo
+      if (regravar) C.conversor.otimizarTexturas(cena, tex); // o tamanho e o formato escolhidos (JPEG, PNG...)
+      const buffer = await new V.GLTFExporter().parseAsync(cena, { binary: true, onlyVisible: true, maxTextureSize: regravar ? tex.maior : 4096 });
       urls.forEach((u) => URL.revokeObjectURL(u));
       const { json, bin } = abrirGLB(buffer);
       const indice = new Map((json.nodes || []).map((n, i) => [n.name, i]));

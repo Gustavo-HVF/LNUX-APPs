@@ -173,10 +173,13 @@ function pedraMat() {
     ok(cena.todos >= 3, `"todos os modelos": os 3 modelos do pacote lado a lado (${cena.todos})`);
 
     // ── o pacote como personagem: a janela dos papéis ──
-    await menu("Personagem", "Importar avatar do Unity ou do Blender (.unitypackage, .fbx, .blend)...");
-    await pagina.waitForSelector(".lnux-dialogo");
-    const [esc] = await Promise.all([pagina.waitForEvent("filechooser"), pagina.click('.lnux-dialogo:last-of-type footer button:text-is("Escolher pelo navegador...")')]);
+    // a conversão de avatares é na página Conversão (no modo conversa, numa janela)
+    await pagina.click('.lnux-menubar > button:text-is("Personagem")');
+    await pagina.click('.lnux-menu button:has(.rotulo:text-is("Conversão: avatares e mapas de outros programas..."))');
+    await pagina.click(".conversao-escolha[data-tipo=avatar]");
+    const [esc] = await Promise.all([pagina.waitForEvent("filechooser"), pagina.click("#conversao-escolher").then(() => pagina.click('.lnux-dialogo:last-of-type footer button:text-is("Escolher pelo navegador...")'))]);
     await esc.setFiles(arqPacote);
+    await pagina.click("#conversao-converter");
     await pagina.waitForSelector("#papeis-do-pacote", { timeout: 60000 });
     const palpites = await ev(() => Object.fromEntries([...document.querySelectorAll("#papeis-do-pacote select")].map((s) => [(s.dataset.modelo || s.dataset.cena).split("/").pop(), s.value])));
     ok(palpites["Avatar.fbx"] === "personagem" && palpites["Hat_Outfit.fbx"] === "junto" && palpites["Prop.glb"] === "item" && palpites["Mundo.unity"] === "nao",
@@ -195,7 +198,9 @@ function pedraMat() {
     const texto = await ev(() => document.querySelector("#avatar-convertido").innerText);
     ok(/Peças juntas: 1 modelo/.test(texto) && /item Prop/.test(texto) && /cenário Mundo/.test(texto), "resumo: a roupa vestida, o item e o cenário que vieram do mesmo pacote");
     await pagina.screenshot({ path: path.join(PASTA, "companhia-pacote-2.png") });
-    await botaoDoDialogo("Importar");
+    await pagina.click("#conversao-usar");
+    await pagina.waitForTimeout(300);
+    await pagina.click(".conversao-janela-fechar");
     await pagina.waitForFunction(() => { const c = window.Companhia; return c.atual && c.atual.nome === "Avatar" && c.palco.modelo && c.pronto; }, null, { timeout: 120000 });
     const p = await ev(() => {
       const malhas = [];

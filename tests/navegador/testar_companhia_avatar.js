@@ -13,7 +13,7 @@
 const { chromium } = require("playwright");
 const fs = require("fs");
 const path = require("path");
-const { avatarFBX, avatarDoUnity, unityPackage, mapaDeTeste, png, tga, psd, zip } = require("./companhia_arquivos.js");
+const { avatarFBX, avatarDoUnity, unityPackage, mapaDeTeste, png, tga, psd, zip, pelaConversao } = require("./companhia_arquivos.js");
 
 const PASTA = process.env.LNUX_TESTE_SAIDA || __dirname;
 const TOKEN = process.env.LNUX_TESTE_TOKEN || fs.readFileSync(path.join(PASTA, "token.txt"), "utf8").trim();
@@ -63,6 +63,11 @@ const ok = (c, m) => { if (c) { passos++; console.log("  ✔ " + m); } else { er
     return ev(() => document.querySelector("#avatar-convertido").innerText);
   };
   const botaoDoDialogo = (rotulo) => pagina.click(`.lnux-dialogo:last-of-type footer button:text-is("${rotulo}")`);
+  // a conversão é na página Conversão (no modo conversa, numa janela): abrir, escolher o arquivo, converter
+  const abrirConversaoAvatar = async () => { await menu("Personagem", "Conversão: avatares e mapas de outros programas..."); await pagina.click(".conversao-escolha[data-tipo=avatar]"); };
+  const converterPelaPagina = async (arquivo) => { await abrirConversaoAvatar(); return pelaConversao(pagina, { arquivo, usar: false, fechar: false }); };
+  const usarEFechar = async () => { await pagina.click("#conversao-usar"); await esperar(300); await pagina.click(".conversao-janela-fechar"); };
+  const fecharConversao = () => pagina.click(".conversao-janela-fechar");
   const aberta = async (nome) => {
     await pagina.waitForFunction((nome) => { const c = window.Companhia; return c.atual && c.atual.nome === nome && c.palco.modelo && c.pronto; }, nome, { timeout: 120000 });
     await pagina.waitForFunction(() => !window.Companhia.palco.gestos.length && !window.Companhia.respondendo, null, { timeout: 30000 });
@@ -119,16 +124,15 @@ const ok = (c, m) => { if (c) { passos++; console.log("  ✔ " + m); } else { er
     ok(leitores.ex.achadas.aa === "vrc.v_aa" && leitores.ex.achadas.oh === "vrc.v_oh" && leitores.ex.achadas.blink === "vrc.blink" && leitores.ex.achadas.happy === "Joy" &&
       leitores.ex.achadas.blinkLeft === "eye_close_L" && JSON.stringify(leitores.ex.extras) === JSON.stringify(["照れ"]), `formas do rosto viram expressões do VRM: ${JSON.stringify(leitores.ex.achadas)}`);
 
-    // ── o .unitypackage pelo menu ──
-    await menu("Personagem", "Importar avatar do Unity ou do Blender (.unitypackage, .fbx, .blend)...");
-    await escolherArquivo(arqPacote);
+    // ── o .unitypackage pela página Conversão ──
+    await converterPelaPagina(arqPacote);
     let texto = await resumo();
     ok(/23 ossos reconhecidos pela ficha do Unity \(\.meta\), com os olhos e sem os dedos/.test(texto) && /pose em T \(45°\)/.test(texto) && /1,7\d m de altura/.test(texto),
       "resumo: 23 ossos pela ficha do Unity (com os olhos), 1,7 m, braços em A postos na pose em T");
     ok(/3 expressões \(aa, blink, happy\) e 1 atalho \(照れ\), das 5 formas/.test(texto) && /3 de 3 com textura \(2 pelos materiais do Unity\)/.test(texto) && /cabelo \(1\)/.test(texto) && /não redistribuir/.test(texto),
       "resumo: expressões, texturas pelos materiais do Unity, balanço do cabelo e o aviso de licença");
     await pagina.screenshot({ path: path.join(PASTA, "companhia-avatar-1.png") });
-    await botaoDoDialogo("Importar");
+    await usarEFechar();
     await aberta("avatar-do-unity");
     let c = await personagem();
     ok(c.v0 === false && c.convertido && c.protegido, "vira uma personagem VRM 1.0 guardada no aparelho, marcada como \"não redistribuir\"");
@@ -178,22 +182,23 @@ const ok = (c, m) => { if (c) { passos++; console.log("  ✔ " + m); } else { er
 
     // ── ZIP do BOOTH (com o .unitypackage dentro), pela importação de sempre; desistir no resumo ──
     const antes = (await ev(() => C.listarPersonagens())).length;
+    // pela importação de sempre: o ZIP do BOOTH (com o .unitypackage dentro) vai para a Conversão, já escolhido
     await menu("Personagem", "Importar ZIP ou .vrm...");
     await escolherArquivo(arqBooth);
+    await pelaConversao(pagina, { usar: false, fechar: false });
     texto = await resumo();
-    ok(/23 ossos/.test(texto) && /Avatar convertido: Avatar_v1\.0/.test(await ev(() => document.querySelector(".lnux-dialogo:last-of-type h2").textContent)),
-      "um ZIP como os do BOOTH (o .unitypackage e os termos de uso) também abre, pela importação de sempre");
-    await botaoDoDialogo("Cancelar");
+    ok(/23 ossos/.test(texto) && /Avatar convertido: Avatar_v1\.0/.test(await ev(() => document.querySelector(".conversao-resultado h3").textContent)),
+      "um ZIP como os do BOOTH (o .unitypackage e os termos de uso), escolhido em Importar, vai para a Conversão e converte");
+    await fecharConversao();
     await esperar(500);
-    ok((await ev(() => C.listarPersonagens())).length === antes && (await ev(() => window.Companhia.atual.nome)) === "avatar-do-unity", "Cancelar no resumo não importa nada");
+    ok((await ev(() => C.listarPersonagens())).length === antes && (await ev(() => window.Companhia.atual.nome)) === "avatar-do-unity", "fechar a Conversão sem usar não importa nada");
 
     // ── .fbx com as texturas ao lado (ossos pelos nomes, TGA pedido pelo .fbx, PSD pelo nome do material) ──
-    await menu("Personagem", "Importar avatar do Unity ou do Blender (.unitypackage, .fbx, .blend)...");
-    await escolherArquivo(arqFbx);
+    await converterPelaPagina(arqFbx);
     texto = await resumo();
     ok(/23 ossos reconhecidos pelos nomes dos ossos/.test(texto) && /3 de 3 com textura/.test(texto) && !/pelos materiais do Unity/.test(texto),
       "um ZIP com o .fbx e as texturas: os ossos pelos nomes do Blender (\"Left arm\", \"Left knee\"...) e as 3 texturas (TGA, PSD e PNG)");
-    await botaoDoDialogo("Importar");
+    await usarEFechar();
     await aberta("avatar-fbx");
     c = await personagem();
     ok(c.leftHand[1] < c.leftUpperArm[1] - 0.15 && c.leftHand[0] > 0.1 && Math.abs(c.pe - 0.04) < 0.05, "o avatar do .fbx também fica de frente, com os braços para baixo e os pés no chão");
@@ -216,20 +221,25 @@ const ok = (c, m) => { if (c) { passos++; console.log("  ✔ " + m); } else { er
 
     // ── soltar no palco: o pacote de avatar vira personagem; o de mundo, cenário ──
     await soltar([["outro-avatar.unitypackage", pacote]]);
+    await pelaConversao(pagina, { usar: false, fechar: false });
     texto = await resumo();
-    ok(/23 ossos/.test(texto), "soltar um .unitypackage de avatar no palco (com uma personagem 3D aberta) converte o avatar");
-    await botaoDoDialogo("Cancelar");
+    ok(/23 ossos/.test(texto), "soltar um .unitypackage de avatar no palco (com uma personagem 3D aberta) abre a Conversão com ele e converte o avatar");
+    await fecharConversao();
     await esperar(400);
     await soltar([["mundo.unitypackage", mundo]]);
+    await pelaConversao(pagina);
     await pagina.waitForFunction(() => window.Companhia.palco.mundo.info && window.Companhia.palco.mundo.colisor, null, { timeout: 30000 });
-    ok(await ev(() => !document.querySelector("#avatar-convertido") && window.Companhia.palco.mundo.info.principal === "mundo.glb"), "um .unitypackage de mundo solto no palco continua virando cenário");
+    ok(await ev(() => !document.querySelector("#avatar-convertido") && window.Companhia.palco.mundo.info.principal === "mundo.glb"), "um .unitypackage de mundo solto no palco vai para a Conversão (mapa) e vira cenário");
 
     // ── pacote sem esqueleto ──
-    await menu("Personagem", "Importar avatar do Unity ou do Blender (.unitypackage, .fbx, .blend)...");
-    await escolherArquivo(arqSemEsqueleto);
+    await abrirConversaoAvatar();
+    const [esc0] = await Promise.all([pagina.waitForEvent("filechooser"), pagina.click("#conversao-escolher").then(() => pagina.click('.lnux-dialogo:last-of-type footer button:text-is("Escolher pelo navegador...")'))]);
+    await esc0.setFiles(arqSemEsqueleto);
+    await pagina.click("#conversao-converter");
     await pagina.waitForFunction(() => [...document.querySelectorAll(".lnux-aviso")].some((a) => /não tem esqueleto/.test(a.textContent)), null, { timeout: 30000 }).catch(() => {});
     ok(await ev(() => [...document.querySelectorAll(".lnux-aviso")].some((a) => /não tem esqueleto/.test(a.textContent) && /Cenário/.test(a.textContent))),
       "um pacote sem esqueleto explica que não dá para virar personagem (e que cenário abre em Movimento › Cenário)");
+    await fecharConversao();
     ok(consola.length === 0, "sem erros no console" + (consola.length ? ": " + consola.slice(0, 3).join(" | ") : ""));
 
     // ── recarregar: as personagens convertidas continuam ──

@@ -33,6 +33,7 @@ const pular = (m) => console.log("  ⏭  " + m);
 const RUIDO = /Failed to load resource|voz do navegador|INFO: Created TensorFlow|gl_context|_graph\.cc|feedback_manager|XNNPACK/;
 
 const { mapaDeTeste, bonecoVRM0, bvhDeTeste, unityPackage } = require("./companhia_arquivos.js");
+const { pelaConversao } = require("./companhia_arquivos.js");
 
 // ── Resultados de mentira do rastreador (no formato do Worker) ────────
 
@@ -311,10 +312,12 @@ async function baixar(url, destino) {
     c = await corpo();
     ok(Math.abs(c.raiz[0] - partida[0]) < 0.01 && Math.abs(c.raiz[2] - partida[2]) < 0.01 && (await ev(() => window.Companhia.palco.zonasAtuais().length > 0)), "voltar ao retrato: ela fica no ponto de partida marcado (\"Começar aqui\") e os toques voltam");
     // .unitypackage: abre o pacote e acha o modelo de dentro
+    // (o .unitypackage vai para a página Conversão, já com o arquivo: converte e usa)
     await pagina.click('.painel-estudio button:text-is("Abrir cenário...")');
     await escolherArquivo(pacoteUnity);
+    await pelaConversao(pagina);
     await pagina.waitForFunction(() => window.Companhia.palco.mundo.info && window.Companhia.palco.mundo.info.principal === "mundo.glb", null, { timeout: 30000 });
-    ok((await ev(() => C.mapas.lista())).length === 2, "um .unitypackage é aberto e o modelo de dentro vira o cenário (guardado em .glb)");
+    ok((await ev(() => C.mapas.lista())).length === 2, "um .unitypackage em Abrir cenário vai para a Conversão, e o modelo de dentro vira o cenário (guardado em .glb)");
     await pagina.click(".painel-estudio header button");
 
     // ── ajuste do esqueleto, pela tela ──

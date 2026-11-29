@@ -72,13 +72,17 @@ const ok = (c, m) => { if (c) { passos++; console.log("  ✔ " + m); } else { er
 
     // ── pelo menu: a personagem aberta, de pé, com os braços para baixo, piscando ──
     fs.writeFileSync(path.join(PASTA, "boneco.blend"), fs.readFileSync(path.join(DADOS, "personagem-sem-armadura-5.3.blend")));
+    // a conversão de avatares é na página Conversão (no modo conversa, numa janela)
     await pagina.click('.lnux-menubar > button:text-is("Personagem")');
-    await pagina.click('.lnux-menu button:has(.rotulo:text-is("Importar avatar do Unity ou do Blender (.unitypackage, .fbx, .blend)..."))');
-    await pagina.waitForSelector(".lnux-dialogo");
-    const [esc] = await Promise.all([pagina.waitForEvent("filechooser"), pagina.click('.lnux-dialogo:last-of-type footer button:text-is("Escolher pelo navegador...")')]);
+    await pagina.click('.lnux-menu button:has(.rotulo:text-is("Conversão: avatares e mapas de outros programas..."))');
+    await pagina.click(".conversao-escolha[data-tipo=avatar]");
+    const [esc] = await Promise.all([pagina.waitForEvent("filechooser"), pagina.click("#conversao-escolher").then(() => pagina.click('.lnux-dialogo:last-of-type footer button:text-is("Escolher pelo navegador...")'))]);
     await esc.setFiles(path.join(PASTA, "boneco.blend"));
+    await pagina.click("#conversao-converter");
     await pagina.waitForSelector("#avatar-convertido", { timeout: 120000 });
-    await pagina.click('.lnux-dialogo:last-of-type footer button:text-is("Importar")');
+    await pagina.click("#conversao-usar");
+    await pagina.waitForTimeout(300);
+    await pagina.click(".conversao-janela-fechar");
     await pagina.waitForFunction(() => { const c = window.Companhia; return c.atual && c.atual.nome === "boneco" && c.palco.modelo && c.pronto; }, null, { timeout: 120000 });
     await pagina.waitForTimeout(1500);
     const aberta = await ev(() => {
@@ -89,7 +93,7 @@ const ok = (c, m) => { if (c) { passos++; console.log("  ✔ " + m); } else { er
     });
     await pagina.screenshot({ path: path.join(PASTA, "companhia-blend-personagem.png") });
     ok(aberta.v0 === false && aberta.mao[1] < aberta.ombro[1] - 0.15 && aberta.mao[0] > 0.05 && aberta.pe < 0.15 && aberta.cabeca > 1.3 && aberta.piscar === 1,
-      `pelo menu (Personagem › Importar avatar do Unity ou do Blender), a personagem abre de pé, com os braços para baixo e piscando (mão ${(aberta.ombro[1] - aberta.mao[1]).toFixed(2)} m abaixo do ombro)`);
+      `pela Conversão (Personagem › Conversão), a personagem abre de pé, com os braços para baixo e piscando (mão ${(aberta.ombro[1] - aberta.mao[1]).toFixed(2)} m abaixo do ombro)`);
 
     // ── um .blend sem esqueleto nem grupos (um cenário): a mensagem diz o que fazer ──
     const semRig = await ev(async () => {

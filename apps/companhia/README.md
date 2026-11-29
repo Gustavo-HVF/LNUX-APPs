@@ -19,7 +19,7 @@ braços, mãos, dedos e pernas), **pacotes de movimento** (`.vrma`, `.fbx`, `.bv
 precisar do Blender instalado: com a armadura, os ossos vêm dela; sem a armadura (muitos modelos do Sketchfab vêm assim, só
 com os grupos de vértices), o esqueleto é refeito pelos grupos (cada junta onde o grupo do osso encontra o do pai, a
 hierarquia pelos nomes); os pesos, as formas do rosto (shape keys) e as texturas (do Principled, do Diffuse, da Emissão...)
-vêm junto, e a pose vira a pose em T. Use *Personagem › Importar avatar do Unity ou do Blender*. Um `.blend` sem armadura
+vêm junto, e a pose vira a pose em T. Use a página **Conversão** (no início do site, ou *Personagem › Conversão* no modo conversa). Um `.blend` sem armadura
 e sem grupos não tem como dobrar: no Blender, Ctrl+P › Com pesos automáticos.
 
 O servidor pode publicar **só o WEBC**, sem os outros apps e sem a ponte para quem vem de fora. Só HTML, CSS e
@@ -457,9 +457,33 @@ a vitrine; as miniaturas de personagens tiradas antes disso são refeitas uma ve
 Nos modelos **Live2D**, as roupas e os acessórios que o autor separou ficam nas expressões (como os atalhos do
 VTube Studio). Quando o nome parece roupa (clothe, outfit, hat...), elas também aparecem no botão 👗.
 
+## A página Conversão
+
+Todo avatar ou mapa de outro programa passa por **um lugar só**: a página **Conversão** (o quadrado *Conversão* no
+início do site; no modo conversa, *Personagem › Conversão*, que abre a mesma página numa janela). Ela tem a **prévia
+3D** (à esquerda: arraste para girar, a rodinha aproxima) e, à direita, **converter avatar** e **converter mapa**.
+Cada um abre um painel (o X volta) com:
+
+- o **arquivo** (escolher, ou soltar na página);
+- a **resolução das texturas** (512, 1024, 2048 ou 4096 px) e o **formato** (automático — JPG nas fotos, PNG onde há
+  transparência —, JPG, PNG, KTX2 nos mapas, ou como vieram);
+- no avatar: **escolher os ossos à mão** e a **biblioteca de shaders** do Unity;
+- a **ajuda da IA**: com o Gemini (ou outra IA) configurado em *IA › Provedores*, quando o arquivo não diz, a IA
+  sugere **quais ossos são quais** (a janela "Escolher os ossos" vem preenchida para conferir) e **qual imagem é a
+  textura** de cada material. Só os nomes (dos ossos, dos materiais e das imagens) vão para a IA, e só valem respostas
+  com nomes que existem no arquivo.
+
+Convertido, a prévia mostra o resultado e o painel diz o que foi feito (o resumo completo do avatar), com **Baixar**
+(`.vrm` ou `.glb`) e **Usar** (*Carregar o avatar*, que vira a personagem; *Usar como cenário*, que guarda em
+*Movimento › Cenário* e, com uma personagem 3D aberta, abre nele).
+
+Os outros lugares não convertem mais: *Importar ZIP ou .vrm*, soltar um arquivo no palco e *Abrir cenário* aceitam o
+que já está pronto (`.vrm`, ZIP do VRoid/Live2D, `.glb`) e mandam o resto para a Conversão, já com o arquivo. Na loja,
+publica-se o `.vrm` ou o `.glb` que saiu de lá.
+
 ## Avatares do Unity e do VRChat (.unitypackage, .fbx)
 
-*Personagem › Importar avatar do Unity* (ou arrastar o arquivo para a tela) aceita o **`.unitypackage`** de um
+A **Conversão** (converter avatar) aceita o **`.unitypackage`** de um
 avatar (como os do VRChat e os vendidos no BOOTH), um **ZIP** com o `.unitypackage` dentro, um **`.fbx`** com as
 texturas ao lado (num ZIP) ou um **`.glb`** com esqueleto. O avatar é **convertido para `.vrm`** (VRM 1.0) no
 próprio aparelho e vira uma personagem como as do VRoid: conversa, roupas, captura de movimento, pacotes de
@@ -496,12 +520,12 @@ movimento, andar e salas. Se o pacote já traz um `.vrm`, é ele que entra.
   (outro tom de pele, outra cor de cabelo: "Pele", "Pele 1", "Pele 2"...) viram **variações** em *Personagem › Roupas*
   (a textura de cada peça), em vez de se misturarem.
 - **Shaders**: cada material aponta para um shader. Reconhecido (pelo `.shader` que vem no pacote, pelos embutidos do
-  Unity ou pela biblioteca em *Personagem › Shaders do Unity*), ele vira o material do WEBC:
+  Unity ou pela biblioteca de shaders, no painel do avatar da Conversão), ele vira o material do WEBC:
   - **desenho** (Poiyomi, lilToon, UTS, Sunao, Arktoon, MToon...) → MToon com a **cor da sombra**, o **brilho na
     borda** (rim), o **contorno** (outline) e o **relevo** (normal map) do material;
   - **realista** (Standard, Rero Standard, URP/HDRP Lit...) → o material padrão do glTF com **metal** e **rugosidade**;
   - **sem luz** (Unlit) → MToon sem sombra.
-  A biblioteca: *Personagem › Shaders do Unity › Carregar shaders...* aceita o `.shader` ou o `.unitypackage` dos
+  A biblioteca (*Conversão › converter avatar › Biblioteca de shaders... › Carregar shaders...*) aceita o `.shader` ou o `.unitypackage` dos
   shaders (só o nome e as propriedades são lidos; o código não roda no navegador) e guarda no aparelho para os
   próximos avatares que usem esses shaders sem trazê-los. O resumo diz quais shaders foram traduzidos.
 - **Escolher os ossos**: quando o esqueleto não é reconhecido (ossos de nomes que não dizem nada, sem a ficha de
@@ -679,9 +703,10 @@ qualidade *rápida*), leva poucos segundos num computador; no celular e nas qual
 
 ### Converter mapas para `.glb`
 
-O `.glb` (glTF binário, com as texturas dentro) é o formato em que o WEBC guarda e abre os cenários. Qualquer
-mapa aberto em *Cenário › Abrir cenário* é convertido para ele; **Salvar em .glb** entrega o arquivo convertido, e
-*Movimento › Converter mapa para .glb* (ou **Só converter**, no painel) converte e salva sem trocar o cenário.
+O `.glb` (glTF binário, com as texturas dentro) é o formato em que o WEBC guarda e abre os cenários. Os outros
+formatos são convertidos na página **Conversão** (converter mapa): **Baixar .glb** só converte; **Usar como
+cenário** guarda e abre. *Cenário › Abrir cenário* abre o `.glb` pronto (e manda os outros formatos para a
+Conversão); **Salvar em .glb** entrega o cenário aberto.
 
 | De | Como |
 |---|---|
@@ -690,8 +715,7 @@ mapa aberto em *Cenário › Abrir cenário* é convertido para ele; **Salvar em
 | `.gltf` com `.bin` e texturas soltas, `.glb` | juntados num arquivo só |
 | `.zip`, `.unitypackage` | abertos antes; se houver vários modelos (ou uma cena `.unity`), você escolhe: **montar a cena do Unity**, **todos os modelos lado a lado** ou só um |
 
-**As texturas do cenário convertido** (*Movimento › Cenário › Texturas do cenário convertido*, e na janela de
-conversão; a escolha fica guardada):
+**As texturas do cenário convertido** (no painel da Conversão; a escolha fica guardada):
 
 | Escolha | O que faz |
 |---|---|
@@ -927,6 +951,8 @@ js/unity-cena.js   cenas do Unity (.unity, .prefab): cada peça no lugar, as for
 js/unity-malha.js  as malhas guardadas pelo Unity (Mesh .asset, cruas ou comprimidas)
 js/unity-textura.js as texturas guardadas pelo Unity (Texture2D .asset: RGBA, RGB, DXT1, DXT5; as outras pela miniatura)
 js/ktx2.js         texturas KTX2 (Basis Universal): abrir cenários com elas e regravar um .glb com elas
+js/conversao.js    a página Conversão do site: a prévia 3D, converter avatar e mapa (as opções), baixar e usar
+js/ajuda-ia.js     a ajuda da IA no conversor (Gemini ou a IA configurada): ossos e texturas quando o arquivo não diz
 js/colisao.js      o que segura a pessoa no cenário, e as plantas que dobram com o vento e com quem passa
 js/fisica.js       os objetos com física do mapa: cair, rolar, ser empurrado, pegar (E), jogar, e o mesmo para todos na sala
 js/texturas.js     a textura certa de cada material: pelo .mat do Unity ou pelo nome da imagem
@@ -979,6 +1005,7 @@ python3 tests/testar_navegador.py companhia_corpo   # menu Movimento
 python3 tests/testar_navegador.py companhia_mapas   # conversor de mapas (.blend e outros → .glb)
 python3 tests/testar_navegador.py companhia_sala    # salas: duas pessoas (dois navegadores) na mesma sala
 python3 tests/testar_navegador.py companhia_avatar  # avatares do Unity (.unitypackage, .fbx) → .vrm
+python3 tests/testar_navegador.py companhia_conversao  # a página Conversão: mapa e avatar, opções de textura, baixar e usar
 python3 tests/testar_navegador.py companhia_avatar_extras  # avatares: ossos à mão, materiais pela cena, shaders (pacote e biblioteca), peles como variações; opacidade do menu
 python3 tests/testar_navegador.py companhia_texturas  # texturas do cenário: tamanho máximo, JPEG/PNG automático e KTX2 (gravar e abrir)
 python3 tests/testar_navegador.py companhia_fisica  # mundo do Unity sem .fbx: malhas/texturas .asset, colisores, plantas, bola, pegar e jogar

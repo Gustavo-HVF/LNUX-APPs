@@ -106,9 +106,9 @@ function avatarSemNomes() {
         const mats = json.materials.map((m) => {
           const mt = m.extensions && m.extensions.VRMC_materials_mtoon, pbr = m.pbrMetallicRoughness || {};
           const tex = pbr.baseColorTexture ? json.images[json.textures[pbr.baseColorTexture.index].source] : null;
-          return { nome: m.name, mtoon: !!mt, sombra: mt && mt.shadeColorFactor, rim: mt && mt.parametricRimColorFactor, contorno: mt && mt.outlineWidthMode !== "none" ? [mt.outlineWidthFactor, mt.outlineColorFactor] : null, metal: pbr.metallicFactor, rug: pbr.roughnessFactor, imagem: tex && tex.name };
+          return { nome: m.name, mtoon: !!mt, sombra: mt && mt.shadeColorFactor, rim: mt && mt.parametricRimColorFactor, contorno: mt && mt.outlineWidthMode !== "none" ? [mt.outlineWidthFactor, mt.outlineColorFactor] : null, metal: pbr.metallicFactor, rug: pbr.roughnessFactor, imagem: tex && tex.name, temTextura: !!pbr.baseColorTexture };
         });
-        return { resumo: r.resumo, variacoes: r.variacoes.map((v) => [v.nome, Object.keys(v.imagens).sort()]), mats };
+        return { resumo: r.resumo, avisos: r.avisos, variacoes: r.variacoes.map((v) => [v.nome, Object.keys(v.imagens).sort()]), mats };
       } catch (e) { return { erro: e.message, semEsqueleto: !!e.semEsqueleto, ossos: (e.ossosDoModelo || []).length, palpite: e.palpite || null, faltam: e.faltam || [] }; }
     }, [b64, opcoes]);
 
@@ -138,10 +138,13 @@ function avatarSemNomes() {
     ok(carregado.novos === 1 && peleLib && peleLib.rim && peleLib.contorno, `carregado na biblioteca (Personagem › Shaders do Unity), o shader vale para os próximos avatares: ${JSON.stringify(peleLib)}`);
     // a janela da biblioteca
     await pagina.click('.lnux-menubar > button:text-is("Personagem")');
-    await pagina.click('.lnux-menu button:has(.rotulo:text-is("Shaders do Unity (para converter avatares)..."))');
+    await pagina.click('.lnux-menu button:has(.rotulo:text-is("Conversão: avatares e mapas de outros programas..."))');
+    await pagina.click(".conversao-escolha[data-tipo=avatar]");
+    await pagina.click("#conversao-shaders"); // (a biblioteca de shaders fica no painel do avatar, na Conversão)
     await pagina.waitForSelector("#lista-shaders");
-    ok(await ev(() => /Poiyomi Toon/.test(document.querySelector("#lista-shaders").textContent) && /desenho/.test(document.querySelector("#lista-shaders").textContent)), "a janela Shaders do Unity lista o shader carregado (família: desenho)");
+    ok(await ev(() => /Poiyomi Toon/.test(document.querySelector("#lista-shaders").textContent) && /desenho/.test(document.querySelector("#lista-shaders").textContent)), "a biblioteca de shaders (na Conversão) lista o shader carregado (família: desenho)");
     await pagina.click('.lnux-dialogo footer button:text-is("Fechar")');
+    await pagina.click(".conversao-janela-fechar");
 
     // ── os ossos escolhidos à mão ──
     const { pacote, nomes } = avatarSemNomes();
@@ -154,11 +157,13 @@ function avatarSemNomes() {
     // pela tela: a janela "Escolher os ossos" aparece sozinha
     const arq = path.join(PASTA, "avatar-sem-nomes.unitypackage");
     fs.writeFileSync(arq, pacote);
+    // a conversão de avatares é na página Conversão (no modo conversa, numa janela)
     await pagina.click('.lnux-menubar > button:text-is("Personagem")');
-    await pagina.click('.lnux-menu button:has(.rotulo:text-is("Importar avatar do Unity ou do Blender (.unitypackage, .fbx, .blend)..."))');
-    await pagina.waitForSelector(".lnux-dialogo");
-    const [esc] = await Promise.all([pagina.waitForEvent("filechooser"), pagina.click('.lnux-dialogo:last-of-type footer button:text-is("Escolher pelo navegador...")')]);
+    await pagina.click('.lnux-menu button:has(.rotulo:text-is("Conversão: avatares e mapas de outros programas..."))');
+    await pagina.click(".conversao-escolha[data-tipo=avatar]");
+    const [esc] = await Promise.all([pagina.waitForEvent("filechooser"), pagina.click("#conversao-escolher").then(() => pagina.click('.lnux-dialogo:last-of-type footer button:text-is("Escolher pelo navegador...")'))]);
     await esc.setFiles(arq);
+    await pagina.click("#conversao-converter");
     await pagina.waitForSelector("#escolher-ossos", { timeout: 60000 });
     // sem escolher tudo, não deixa
     await pagina.click('.lnux-dialogo:last-of-type footer button:text-is("Converter com estes ossos")');
@@ -167,7 +172,46 @@ function avatarSemNomes() {
     await pagina.click('.lnux-dialogo:last-of-type footer button:text-is("Converter com estes ossos")');
     await pagina.waitForSelector("#avatar-convertido", { timeout: 120000 });
     ok(await ev(() => /escolhidos à mão/.test(document.querySelector("#avatar-convertido").textContent)), "pela tela: escolhe os ossos e o resumo diz \"escolhidos à mão\"");
-    await pagina.click('.lnux-dialogo:last-of-type footer button:text-is("Cancelar")');
+    await pagina.click(".conversao-janela-fechar");
+
+    // ── a ajuda da IA (simulada aqui: as respostas são fixas, nada sai da máquina) ──
+    await ev((escolha) => {
+      C.ia.temChave = (id) => id === "gemini";
+      C.ia.conversar = async ({ mensagens }) => {
+        const t = mensagens[0].texto;
+        window.__perguntas = (window.__perguntas || 0) + 1;
+        if (/Ossos do arquivo/.test(t)) return { texto: "Aqui está:\n" + JSON.stringify({ ...escolha, inventado: "X", leftEye: "osso que não existe" }) };
+        if (/Materiais sem textura/.test(t)) return { texto: JSON.stringify({ Cabelo: "zz-7.png", Inexistente: "nada.png" }) };
+        return { texto: "{}" };
+      };
+    }, escolha);
+    // texturas: o cabelo sem .mat e com uma imagem de nome que não diz nada
+    const pacoteTex = (() => {
+      const { fbx } = avatarFBX();
+      return unityPackage([{ caminho: "Assets/T/Av.fbx", dados: fbx, guid: g(1) }, { caminho: "Assets/T/zz-7.png", dados: png(8, 8, () => [240, 200, 40]), guid: g(2) }, { caminho: "Assets/T/qq.png", dados: png(8, 8, () => [10, 10, 10]), guid: g(3) }]);
+    })();
+    const semIA = await converter(pacoteTex.toString("base64"));
+    const comIA = await converter(pacoteTex.toString("base64"), { ajudaIA: true });
+    const cabeloSem = semIA.mats.find((m) => m.nome === "Cabelo"), cabeloCom = comIA.mats.find((m) => m.nome === "Cabelo");
+    ok(cabeloCom && cabeloCom.temTextura && cabeloSem && !cabeloSem.temTextura && comIA.avisos.some((a) => /ligadas pela IA/.test(a)),
+      `ajuda da IA nas texturas: o material sem textura ganha a imagem que a IA sugeriu (só nomes que existem): ${JSON.stringify(cabeloCom)}`);
+    // ossos: na página, com a IA ligada, a janela "Escolher os ossos" vem preenchida pelo palpite da IA
+    await pagina.click('.lnux-menubar > button:text-is("Personagem")');
+    await pagina.click('.lnux-menu button:has(.rotulo:text-is("Conversão: avatares e mapas de outros programas..."))');
+    await pagina.click(".conversao-escolha[data-tipo=avatar]");
+    ok(await ev(() => !document.querySelector("#conversao-ia").disabled && /Gemini/.test(document.querySelector("#conversao-ia").closest("label").textContent)), "com o Gemini configurado, a opção Ajuda da IA fica disponível (e diz qual IA)");
+    await pagina.check("#conversao-ia");
+    const [esc2] = await Promise.all([pagina.waitForEvent("filechooser"), pagina.click("#conversao-escolher").then(() => pagina.click('.lnux-dialogo:last-of-type footer button:text-is("Escolher pelo navegador...")'))]);
+    await esc2.setFiles(arq);
+    await pagina.click("#conversao-converter");
+    await pagina.waitForSelector("#escolher-ossos", { timeout: 60000 });
+    const preenchida = await ev((escolha) => ({ certos: Object.entries(escolha).filter(([vrm, n]) => { const s = document.querySelector(`#escolher-ossos select[data-osso="${vrm}"]`); return s && s.value === n; }).length, total: Object.keys(escolha).length,
+      olho: document.querySelector('#escolher-ossos select[data-osso="leftEye"]').value, texto: document.querySelector("#escolher-ossos").textContent }), escolha);
+    ok(preenchida.certos === preenchida.total && preenchida.olho === "" && /A IA/.test(preenchida.texto), `ajuda da IA nos ossos: a janela vem preenchida com o palpite (${preenchida.certos} de ${preenchida.total}; o que não existe fica de fora) e diz que foi a IA`);
+    await pagina.click('.lnux-dialogo:last-of-type footer button:text-is("Converter com estes ossos")');
+    await pagina.waitForSelector(".conversao-resultado:not([hidden]) #avatar-convertido", { timeout: 120000 });
+    ok(await ev(() => /escolhidos à mão/.test(document.querySelector("#avatar-convertido").textContent)), "com o palpite da IA conferido, converte");
+    await pagina.click(".conversao-janela-fechar");
 
     // ── a opacidade do menu ──
     const op = await ev(() => { C.acessibilidade.gravar({ opacidadeMenu: 0.55 }); const v = getComputedStyle(document.documentElement).getPropertyValue("--webc-menu-opacidade").trim(); C.acessibilidade.gravar({ opacidadeMenu: 1 }); return v; });

@@ -368,8 +368,14 @@
     };
     async function importarMapa() {
       if (!exigirVRM()) return;
-      const e = await escolherMapa("Abrir cenário: .blend, .glb, .gltf, .fbx, .obj, .dae, .stl, .ply, .3ds, .3mf, .usdz, ZIP ou .unitypackage");
-      return e && receberMapa(e.entrada, e.nome);
+      // abre o cenário pronto (.glb/.gltf ou um ZIP com ele); os outros formatos vão para a página Conversão
+      const arqs = await LNUX.arquivos.abrir({ titulo: "Abrir cenário (.glb, .gltf ou ZIP com eles)", aceitar: ".glb,.gltf,.bin,.png,.jpg,.jpeg,.webp,.zip", multiplos: true });
+      if (!arqs.length) return;
+      const precisa = arqs.some((a) => C.conversor.MODELO.test(a.nome) && !/\.(glb|gltf)$/i.test(a.nome) || /\.unitypackage$/i.test(a.nome));
+      if (precisa && ctx.abrirConversao) { LNUX.aviso(C.t("Esse formato é convertido na página Conversão: abrindo com o arquivo."), "ok", 6000); ctx.abrirConversao("mapa", arqs); return; }
+      const entrada = new Map();
+      for (const a of arqs) entrada.set(a.nome, await a.blob());
+      return receberMapa(entrada, LNUX.nomeSemExtensao(arqs[0].nome));
     }
     /** Converte e usa como cenário (o mapa fica guardado em .glb). */
     async function receberMapa(entrada, nome) {
@@ -474,9 +480,8 @@
         ajustes,
         luz,
         faixa("Velocidade ao andar", 0.5, 2.5, 0.1, m.cfg.velocidade, (v) => { m.cfg.velocidade = v; m.salvarCfg(); }, (v) => " " + v.toFixed(1) + "×"),
-        el("p", { class: "fraco pequeno", style: { margin: 0 } }, "Abre e converte para .glb: " + C.conversor.FORMATOS.map((f) => "." + f[0]).join(", ") + ", ZIP e .unitypackage. O .blend é convertido pelo Blender do aparelho (com a ponte) ou, sem ele, pelo leitor próprio."),
-        botao("Só converter um mapa para .glb...", converterMapa),
-        C.conversor.escolhaTexturas(),
+        el("p", { class: "fraco pequeno", style: { margin: 0 } }, "Abre cenários prontos (.glb). Mapas do Blender, Unity (.unitypackage), .fbx, .obj e outros: converta na página Conversão (com a prévia, a resolução e o formato das texturas)."),
+        ctx.abrirConversao ? botao("Converter um mapa (Unity, Blender, FBX...)...", () => ctx.abrirConversao("mapa")) : null,
         el("details", {}, el("summary", {}, "Mapas do VRChat e do Unity"),
           el("p", { class: "fraco pequeno", style: { margin: "8px 0 0" } }, "Um mundo publicado do VRChat (.vrcw) é um pacote fechado do motor Unity e não abre fora dele. O que abre aqui: o cenário exportado em glTF/GLB " +
             "(no Unity, com o UnityGLTF ou \"Export GLB\"), o arquivo .blend do Blender, modelos .fbx, .obj e .dae, um ZIP com o modelo e as texturas, ou o .unitypackage do mundo — o WEBC abre o pacote, " +
@@ -550,11 +555,11 @@
       { rotulo: "Andar pelo cenário (W A S D)", marcado: () => ehVRM() && palco().mundo.andando, acao: () => alternarAndar(), ativo: ehVRM },
       { rotulo: "Voar, atravessando as paredes (V)", marcado: () => ehVRM() && palco().mundo.voando, acao: () => alternarVoo(), ativo: () => ehVRM() && palco().mundo.podeVoar() },
       { rotulo: "Cenário (mapa)...", acao: painelCenario, ativo: ehVRM },
-      { rotulo: "Converter mapa para .glb...", acao: () => converterMapa().catch(LNUX.erro) },
+      { rotulo: "Conversão: mapas de outros programas...", acao: () => ctx.abrirConversao && ctx.abrirConversao("mapa") },
       "-",
       { rotulo: "Ajustar esqueleto...", acao: painelEsqueleto, ativo: ehVRM },
     ];
     return { painelCaptura, painelMovimentos, painelCenario, painelEsqueleto, alternarCaptura, alternarAndar, alternarVoo, tocar, parar, importarMovimentos, receberMovimentos, importarMapa, receberMapa, converterMapa, salvarMapa,
-      abrirMapaGuardado, aplicarAndar, aoAbrirPersonagem, itensDoMenu, fechar, atualizar: () => { if (aberto && aberto.atualizar) aberto.atualizar(); }, get aberto() { return aberto && aberto.id; } };
+      abrirMapaGuardado, aplicarAndar, aoAbrirPersonagem, itensDoMenu, fechar, converterEntrada, avisarConversao, atualizar: () => { if (aberto && aberto.atualizar) aberto.atualizar(); }, get aberto() { return aberto && aberto.id; } };
   };
 })();

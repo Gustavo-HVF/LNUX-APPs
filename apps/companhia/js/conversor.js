@@ -267,7 +267,7 @@
    * Os materiais sem textura ganham a dela: pelo material do Unity (.mat, achado pela ficha .meta do modelo ou pelo
    * nome) ou pelo nome da imagem que mais combina (js/texturas.js). TGA e PSD também abrem. Devolve quantas ligou.
    */
-  async function ligarTexturas(objeto, arquivos, principal, tipo, avisos) {
+  async function ligarTexturas(objeto, arquivos, principal, tipo, avisos, { ajudaIA = false } = {}) {
     const T = window.THREE, A = C.avatar;
     const imagens = [...arquivos.keys()].filter((n) => /\.(png|jpe?g|webp|bmp|gif|tga|psd)$/i.test(n) && !/(^|\/)(__MACOSX|\.)/.test(n));
     if (!imagens.length || !C.texturas) return 0;
@@ -297,7 +297,7 @@
       return tex;
     };
     let porMat = 0, porNome = 0;
-    const feitos = new Set();
+    const feitos = new Set(), semNada = [];
     const malhas = [];
     objeto.traverse((o) => { if (o.isMesh) malhas.push(o); });
     for (const o of malhas) {
@@ -315,7 +315,7 @@
         }
         // 2. pelo nome
         if (!caminho) { caminho = C.texturas.melhorPara(m.name || "", imagens, { usadas }); if (caminho) porNome++; }
-        if (!caminho) continue;
+        if (!caminho) { if (m.name) semNada.push(m); continue; }
         const tex = await abrir(caminho);
         if (!tex) continue;
         usadas.add(caminho);
@@ -323,6 +323,20 @@
         if (m.color) m.color.set(0xffffff);
         m.needsUpdate = true;
       }
+    }
+    // 3. a ajuda da IA (página Conversão): para os que nem o .mat nem o nome resolveram
+    let pelaIA = 0;
+    if (ajudaIA && semNada.length && C.ajudaIA && C.ajudaIA.disponivel()) {
+      try {
+        const r = await C.ajudaIA.texturas([...new Set(semNada.map((m) => m.name))], imagens.filter((c) => !usadas.has(c)));
+        for (const m of semNada) {
+          const c = r[m.name];
+          const tex = c && (await abrir(c));
+          if (!tex) continue;
+          m.map = tex; if (m.color) m.color.set(0xffffff); m.needsUpdate = true; usadas.add(c); pelaIA++;
+        }
+        if (pelaIA) avisos.push(C.t("{n} textura(s) ligadas pela IA ({ia}).", { n: pelaIA, ia: C.ajudaIA.qual() }));
+      } catch (e) { avisos.push(C.t("A IA não ajudou nas texturas: {erro}", { erro: (e && e.message) || e })); }
     }
     if (porMat) avisos.push(`${porMat} material(is) ganharam a textura pelos materiais do Unity (.mat).`);
     if (porNome) avisos.push(`${porNome} material(is) ganharam a textura pelo nome da imagem (o modelo não dizia qual era).`);
@@ -417,7 +431,7 @@
     try { p = JSON.parse(LNUX.preferencia.ler(PREF_TEXTURAS, "null")); } catch (e) { p = null; }
     const r = { ...TEXTURAS_PADRAO, ...(p || {}), ...(t || {}) };
     if (![512, 1024, 2048, 4096].includes(+r.maior)) r.maior = 1024;
-    if (!["auto", "ktx2", "original"].includes(r.formato)) r.formato = "auto";
+    if (!["auto", "jpeg", "png", "ktx2", "original"].includes(r.formato)) r.formato = "auto";
     r.maior = +r.maior;
     return r;
   }
@@ -478,7 +492,9 @@
         }
         foto = pares > 0 && variam / pares > 0.25;
       } catch (e) { temAlfa = true; }
-      if (!(querAlfa && temAlfa) && foto) { t.userData.mimeType = "image/jpeg"; jpeg++; }
+      // JPEG escolhido: tudo em JPEG, menos o que precisa da transparência (o JPEG não tem); PNG escolhido: tudo em PNG
+      const vaiJpeg = formato === "jpeg" ? !(querAlfa && temAlfa) : formato === "png" ? false : !(querAlfa && temAlfa) && foto;
+      if (vaiJpeg) { t.userData.mimeType = "image/jpeg"; jpeg++; } else delete t.userData.mimeType;
     }
     return { total: usos.size, jpeg, reduzidas };
   }
@@ -541,7 +557,7 @@
       const carregarModelo = async (caminho) => {
         const tipo = ext(caminho), aviso = [];
         const o = await carregar(arquivos, caminho, aviso);
-        if (tipo !== "blend" && tipo !== "glb" && tipo !== "gltf") await ligarTexturas(o, arquivos, caminho, tipo, aviso);
+        if (tipo !== "blend" && tipo !== "glb" && tipo !== "gltf") await ligarTexturas(o, arquivos, caminho, tipo, aviso, { ajudaIA: texturasEscolhidas(texturas).ajudaIA });
         return o;
       };
       const raiz = new T.Group();
@@ -625,7 +641,7 @@
       }
       aoProgresso(0.2, "Lendo o modelo...");
       const objeto = await carregar(arquivos, principal, avisos, { personagem });
-      if (tipo !== "blend" && tipo !== "glb" && tipo !== "gltf") await ligarTexturas(objeto, arquivos, principal, tipo, avisos);
+      if (tipo !== "blend" && tipo !== "glb" && tipo !== "gltf") await ligarTexturas(objeto, arquivos, principal, tipo, avisos, { ajudaIA: !personagem && texturasEscolhidas(texturas).ajudaIA });
       const triangulos = preparar(objeto);
       if (!triangulos) throw new Error("Esse arquivo não tem nenhuma malha (só câmeras, luzes ou pontos).");
       aoProgresso(0.7, "Gravando o .glb...");
