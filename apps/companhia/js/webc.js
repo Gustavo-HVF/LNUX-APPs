@@ -33,6 +33,7 @@
     baixar: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14"/></svg>',
     salvar: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><path d="M6 3h12v18l-6-4-6 4Z"/></svg>',
     voltar: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>',
+    conversao: '<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"><path d="M12 22h34l-9-9"/><path d="M52 42H18l9 9"/></svg>',
     criar: '<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"><path d="M38 10l16 16-26 26H12V36Z"/><path d="M32 16l16 16"/><path d="M14 50l8-8"/></svg>',
     chatbot: '<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"><path d="M14 16h36a6 6 0 0 1 6 6v18a6 6 0 0 1-6 6H30l-10 8v-8h-6a6 6 0 0 1-6-6V22a6 6 0 0 1 6-6Z"/><circle cx="24" cy="31" r="2.2" fill="currentColor"/><circle cx="32" cy="31" r="2.2" fill="currentColor"/><circle cx="40" cy="31" r="2.2" fill="currentColor"/><path d="M32 16V9m-3 0h6"/></svg>',
     novidades: '<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"><path d="M32 8l6 14 15 1-11.5 10 3.5 15L32 40l-13 8 3.5-15L11 23l15-1Z"/></svg>',
@@ -234,6 +235,8 @@
     sala: (pag, op) => paginaDeOverlay(pag, () => C.abrirSalas(estado.ctx.salas, { dentro: pag, pagina: true, codigo: op.codigo || "" })),
     perfil: paginaPerfil,
     // o Estúdio de itens (js/estudio-itens.js): opcoes {id (abrir um item guardado), ajustar (só o encaixe, para esta pessoa)}
+    // a Conversão (js/conversao.js): avatares e mapas de outros programas → .vrm e .glb, com a prévia; opcoes {tipo}
+    conversao: async (pag, op) => { await C.prepararVRM(); return C.abrirConversao(pag, estado.ctx.conversao, { tipo: op.tipo || "" }); },
     criar: async (pag, op) => { await C.prepararVRM(); return C.abrirEstudioItens(pag, { id: op.id || "", ajustar: !!op.ajustar, mochila: estado.ctx && estado.ctx.mochila ? estado.ctx.mochila() : null }); },
   };
   /** A loja e as salas: os mesmos de antes, agora dentro da página (sem o botão de fechar). */
@@ -286,6 +289,7 @@
       el("div", { class: "webc-quadrados" },
         ctx && ctx.conversar ? quadrado("chatbot", "Chat bot", "Converse com a personagem", () => ctx.conversar()) : null,
         quadrado("criar", "Criar", "Estúdio de itens: lanternas, armas de bolha, varinhas...", () => ir("criar")),
+        quadrado("conversao", "Conversão", "Avatares e mapas de outros programas", () => ir("conversao")),
         quadrado("novidades", "Novidades", "O que há de novo", () => ir("novidades")),
         quadrado("widgets", "Widgets", "Adicione ao seu início", () => C.widgets.escolher().then(() => widgets.desenhar()))),
       area));
@@ -296,6 +300,7 @@
 
   /** O que mudou no WEBC (os mais novos primeiro). */
   const MUDANCAS = [
+    "Nova página Conversão no início do site: avatares e mapas de outros programas com a prévia 3D, a resolução e o formato das texturas (JPG, PNG, KTX2), baixar ou usar. A ajuda da IA (Gemini) sugere ossos e texturas quando o arquivo não diz.",
     "Avatares do Unity: escolha os ossos à mão quando o esqueleto não é reconhecido, os shaders (Poiyomi, lilToon, Standard...) viram sombra, borda, contorno e metal, os materiais vêm como a cena do Unity põe e as outras peles viram variações. E a opacidade do menu, o céu do cenário que não muda com o tema e a sala vazia que fecha sozinha.",
     "Cenários mais leves: as texturas são reduzidas (1024 px por padrão), vão em JPEG onde não há transparência e podem virar KTX2 (comprimidas na placa de vídeo). Cenários com KTX2 abrem.",
     "Mundos do Unity sem .fbx abrem (malhas e texturas guardadas pelo Unity), com a física: só o que tinha colisor segura, as plantas dobram quando você passa, e bolas, copos e enfeites caem, rolam e podem ser pegos (E).",

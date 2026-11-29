@@ -517,6 +517,26 @@ function mundoUnityComFisica() {
   return { pacote, malhaUnity, caixaUnity, gramaUnity, texturaUnity };
 }
 
+/**
+ * Na página Conversão (o site, ou a janela dela no modo conversa), com o arquivo já escolhido (vindo de Abrir
+ * cenário, de Importar ou de soltar) ou escolhido aqui: converte e (usar) usa. Devolve o texto do resultado.
+ * opcoes: {arquivo (caminho para escolher), usar (padrão true), fechar (fecha a janela do modo conversa; padrão true)}.
+ */
+async function pelaConversao(pagina, { arquivo = null, usar = true, fechar = true, tempo = 180000 } = {}) {
+  await pagina.waitForSelector(".conversao-painel", { timeout: 30000 });
+  if (arquivo) {
+    const [esc] = await Promise.all([pagina.waitForEvent("filechooser"), pagina.click("#conversao-escolher").then(() => pagina.click('.lnux-dialogo:last-of-type footer button:text-is("Escolher pelo navegador...")'))]);
+    await esc.setFiles(arquivo);
+  }
+  await pagina.waitForSelector("#conversao-converter:not([disabled])", { timeout: 15000 });
+  await pagina.click("#conversao-converter");
+  await pagina.waitForSelector(".conversao-resultado:not([hidden]) #conversao-usar", { timeout: tempo });
+  const texto = await pagina.innerText(".conversao-resultado");
+  if (usar) { await pagina.click("#conversao-usar"); await pagina.waitForTimeout(400); }
+  if (fechar && (await pagina.$(".conversao-janela-fechar"))) await pagina.click(".conversao-janela-fechar");
+  return texto;
+}
+
 /** Um ZIP simples (sem compactar): [[nome, Buffer]]. */
 function zip(arquivos) {
   const crc = (buf) => { let c = ~0; for (const x of buf) { c ^= x; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; } return ~c >>> 0; };
@@ -535,4 +555,4 @@ function zip(arquivos) {
   return Buffer.concat([...partes, cd, fim]);
 }
 
-module.exports = { mundoUnityComFisica, malhaUnity, caixaUnity, texturaUnity, glb, caixas, gltfDeMalha, mapaDeTeste, mapaAnimado, mapaEspecular, casaDeTeste, casaComLuzes, bonecoVRM0, bvhDeTeste, unityPackage, png, tga, psd, zip, avatarFBX, avatarDoUnity };
+module.exports = { pelaConversao, mundoUnityComFisica, malhaUnity, caixaUnity, texturaUnity, glb, caixas, gltfDeMalha, mapaDeTeste, mapaAnimado, mapaEspecular, casaDeTeste, casaComLuzes, bonecoVRM0, bvhDeTeste, unityPackage, png, tga, psd, zip, avatarFBX, avatarDoUnity };

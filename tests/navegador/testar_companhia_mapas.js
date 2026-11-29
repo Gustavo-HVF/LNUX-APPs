@@ -12,6 +12,7 @@ const { chromium } = require("playwright");
 const fs = require("fs");
 const path = require("path");
 const { bonecoVRM0, caixas, gltfDeMalha, mapaAnimado, mapaEspecular } = require("./companhia_arquivos.js");
+const { pelaConversao } = require("./companhia_arquivos.js");
 
 const PASTA = process.env.LNUX_TESTE_SAIDA || __dirname;
 const TOKEN = process.env.LNUX_TESTE_TOKEN || fs.readFileSync(path.join(PASTA, "token.txt"), "utf8").trim();
@@ -127,9 +128,11 @@ const ok = (c, m) => { if (c) { passos++; console.log("  ✔ " + m); } else { er
     // ── pela tela: abrir o .blend como cenário ──
     await menu("Movimento", "Cenário (mapa)...");
     await pagina.waitForSelector('.painel-estudio:has-text("Cenário")');
-    ok(/\.blend/.test(await pagina.textContent(".painel-estudio")) && await pagina.isVisible('.painel-estudio button:text-is("Só converter um mapa para .glb...")'), "o painel Cenário diz os formatos que converte (com o .blend) e tem o botão de só converter");
+    ok(/\.blend/.test(await pagina.textContent(".painel-estudio")) && await pagina.isVisible('.painel-estudio button:text-is("Converter um mapa (Unity, Blender, FBX...)...")'), "o painel Cenário diz os formatos que converte (com o .blend) e tem o botão de só converter");
+    // (o .blend vai para a página Conversão, já com o arquivo: converte e usa)
     await pagina.click('.painel-estudio button:text-is("Abrir cenário...")');
     await escolherArquivo(path.join(DADOS, "cenario-blender-4.2.blend"));
+    const resultadoBlend = await pelaConversao(pagina);
     await pagina.waitForFunction(() => window.Companhia.palco.mundo.info && window.Companhia.palco.mundo.colisor, null, { timeout: 180000 });
     await esperar(500);
     const cena = await ev(async () => { const p = window.Companhia.palco, m = p.mundo, l = await C.mapas.lista(), arqs = await C.mapas.ler(m.info.id);
@@ -138,7 +141,7 @@ const ok = (c, m) => { if (c) { passos++; console.log("  ✔ " + m); } else { er
     ok(cena.principal === "cenario-blender-4.2.glb" && cena.arquivos.join() === "cenario-blender-4.2.glb" && Math.abs(cena.y - 1) < 0.03 && cena.caixa.join() === "1,4",
       `abrir um .blend pela tela: é convertido, guardado em .glb e vira o cenário; a personagem fica em cima do piso (y = ${cena.y.toFixed(2)} m)`);
     ok(cena.tex === 8, `as texturas de dentro do .glb aparecem no cenário (a do piso tem ${cena.tex} px; antes viravam um ponto branco)`);
-    ok(/convertido/.test(cena.aviso) && (temBlender ? /Blender do aparelho/ : /leitor próprio/).test(cena.aviso), "o aviso diz como foi convertido: " + cena.aviso.slice(0, 110));
+    ok(/convertido/i.test(resultadoBlend) && (temBlender ? /Blender do aparelho/ : /leitor próprio/).test(resultadoBlend), "a Conversão diz como foi convertido: " + resultadoBlend.replace(/\s+/g, " ").slice(0, 110));
     // mapa deitado (Z para cima)
     await pagina.locator('.painel-estudio label:has-text("O mapa veio deitado") input').check();
     await esperar(400);
@@ -151,16 +154,16 @@ const ok = (c, m) => { if (c) { passos++; console.log("  ✔ " + m); } else { er
     let [baixado] = await Promise.all([pagina.waitForEvent("download"), pagina.click('.lnux-dialogo footer button:text-is("Baixar pelo navegador")')]);
     let salvo = fs.readFileSync(await baixado.path());
     ok(baixado.suggestedFilename() === "cenario-blender-4.2.glb" && salvo.readUInt32LE(0) === 0x46546c67 && salvo.readUInt32LE(8) === salvo.length, `"Salvar em .glb" entrega o cenário convertido (${salvo.length} bytes)`);
-    // só converter (sem usar como cenário)
-    await pagina.click('.painel-estudio button:text-is("Só converter um mapa para .glb...")');
+    // só converter (sem usar como cenário): na página Conversão, "Baixar .glb"
     const objeto = path.join(PASTA, "piramide.obj");
     fs.writeFileSync(objeto, obj.replace("mtllib cores.mtl\n", ""));
-    await escolherArquivo(objeto);
-    await pagina.waitForSelector('.lnux-dialogo h2:text-is("Salvar o mapa convertido (.glb)")', { timeout: 60000 });
-    [baixado] = await Promise.all([pagina.waitForEvent("download"), pagina.click('.lnux-dialogo footer button:text-is("Baixar pelo navegador")')]);
+    await pagina.click('.painel-estudio button:text-is("Converter um mapa (Unity, Blender, FBX...)...")');
+    await pelaConversao(pagina, { arquivo: objeto, usar: false, fechar: false });
+    [baixado] = await Promise.all([pagina.waitForEvent("download"), pagina.click("#conversao-baixar").then(() => pagina.click('.lnux-dialogo footer button:text-is("Baixar pelo navegador")'))]);
     salvo = fs.readFileSync(await baixado.path());
+    await pagina.click(".conversao-janela-fechar");
     ok(baixado.suggestedFilename() === "piramide.glb" && salvo.readUInt32LE(0) === 0x46546c67 && (await ev(async () => (await C.mapas.lista()).length)) === 1,
-      `"Só converter" salva o .glb (${salvo.length} bytes) sem trocar o cenário`);
+      `a Conversão só converte e baixa o .glb (${salvo.length} bytes) sem trocar o cenário`);
     // ── material specular/glossiness (exportações antigas do Sketchfab): as texturas aparecem no jogo ──
     const esp = await ev(async (b64) => {
       const T = window.THREE, V = window.CompanhiaVRM, dados = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));

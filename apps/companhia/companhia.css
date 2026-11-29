@@ -1255,3 +1255,57 @@ html[data-webc="site"] .mira-item { display: none; }
 
 /* a opacidade do menu (Opções › Acessibilidade): os menus que abrem no jogo */
 .lnux-menu { background: color-mix(in srgb, var(--painel) calc(var(--webc-menu-opacidade, 1) * 100%), transparent); backdrop-filter: blur(calc((1 - var(--webc-menu-opacidade, 1)) * 14px)); }
+
+/* ── a página Conversão (js/conversao.js) ─────────────────────────────── */
+.conversao-corpo { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(300px, .95fr); gap: clamp(20px, 5vw, 110px); padding: 8px clamp(18px, 3vw, 44px) 60px; align-items: stretch; }
+.conversao-previa { position: relative; min-height: clamp(320px, 56vh, 660px); border-radius: 44px; background: var(--destaque, #3f4ff5); overflow: hidden; }
+.conversao-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
+.conversao-canvas:active { cursor: grabbing; }
+.conversao-vazio { position: absolute; inset: 0; display: grid; place-content: center; gap: 6px; text-align: center; color: #fff; pointer-events: none; padding: 24px; }
+.conversao-vazio b { font-size: 1.4rem; }
+.conversao-vazio[hidden] { display: none; }
+.conversao-lado { display: grid; gap: 22px; align-content: start; }
+.conversao-escolha { position: relative; display: grid; place-items: center; min-height: clamp(150px, 26vh, 300px); border: 0; border-radius: 44px; background: #000; color: #fff; cursor: pointer; overflow: hidden;
+  font: 700 clamp(1.5rem, 2.6vw, 2.6rem)/1.1 inherit; transition: transform .15s ease, box-shadow .15s ease; }
+.conversao-escolha:hover, .conversao-escolha:focus-visible { transform: translateY(-3px); box-shadow: 0 14px 34px rgba(0, 0, 0, .3); outline: none; }
+.conversao-escolha .conversao-icone { position: absolute; inset: 14% 0; display: grid; place-items: center; }
+.conversao-escolha .conversao-icone svg { height: 100%; width: auto; }
+.conversao-escolha > span:last-child { position: relative; text-shadow: 0 2px 0 #000, 0 -2px 0 #000, 2px 0 0 #000, -2px 0 0 #000; }
+.conversao-painel { background: #000; color: #fff; border-radius: 44px; padding: 20px clamp(16px, 2vw, 28px) 26px; display: grid; gap: 14px; }
+.conversao-painel-topo { display: flex; align-items: center; gap: 12px; }
+.conversao-painel-topo h2 { flex: 1; margin: 0; font-size: clamp(1.4rem, 2.2vw, 2.2rem); }
+.conversao-painel-topo .conversao-icone { width: 44px; height: 44px; display: grid; place-items: center; }
+.conversao-painel-topo .conversao-icone svg { width: 100%; height: 100%; }
+.conversao-fechar { width: 44px; height: 44px; border: 0; border-radius: 50%; background: none; color: #fff; cursor: pointer; display: grid; place-items: center; }
+.conversao-fechar:hover, .conversao-fechar:focus-visible { background: rgba(255, 255, 255, .16); outline: none; }
+.conversao-fechar .conversao-icone svg { width: 22px; height: 22px; }
+.conversao-linhas { display: grid; gap: 12px; }
+.conversao-linha { display: grid; gap: 6px; background: #fff; color: #111; border-radius: 26px; padding: 12px 18px; min-height: 64px; align-content: center; }
+.conversao-linha .lnux-selecao { width: 100%; }
+.conversao-rotulo { font-weight: 700; font-size: .92rem; }
+.conversao-arquivo { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.conversao-arquivo-nome { font-size: .9rem; opacity: .75; overflow-wrap: anywhere; }
+.conversao-alternar { grid-template-columns: auto 1fr; align-items: center; gap: 12px; cursor: pointer; }
+.conversao-alternar input { width: 22px; height: 22px; }
+.conversao-alternar span { display: grid; gap: 2px; }
+.conversao-alternar small { opacity: .7; font-size: .85rem; }
+.conversao-converter { justify-self: stretch; min-height: 52px; font-size: 1.1rem; border-radius: 26px; }
+.conversao-resultado { display: grid; gap: 10px; background: #fff; color: #111; border-radius: 26px; padding: 16px 18px; }
+.conversao-resultado[hidden] { display: none; }
+.conversao-resultado h3 { margin: 0; }
+.conversao-resumo { margin: 0; padding-left: 20px; display: grid; gap: 3px; }
+.conversao-avisos { font-size: .88rem; opacity: .8; }
+.conversao-avisos p { margin: 2px 0; }
+.conversao-acoes { display: flex; flex-wrap: wrap; gap: 8px; }
+.conversao.soltando .conversao-previa { box-shadow: inset 0 0 0 4px #fff; }
+@media (max-width: 860px) {
+  .conversao-corpo { grid-template-columns: minmax(0, 1fr); }
+  .conversao-previa { min-height: 300px; border-radius: 32px; }
+  .conversao-escolha { min-height: 140px; border-radius: 32px; }
+  .conversao-painel { border-radius: 32px; }
+}
+/* a Conversão no modo conversa (sem o site): uma janela por cima de tudo */
+.conversao-janela { position: fixed; inset: 0; z-index: 1500; overflow: auto; background: var(--fundo); padding: 16px 0 0; }
+.conversao-janela .webc-painel { min-height: auto; margin: 0 12px; border-radius: 34px; }
+.conversao-janela-fechar { position: fixed; top: 14px; right: 18px; z-index: 2; }
+.conversao .webc-painel-topo { padding: 26px clamp(18px, 3vw, 44px) 14px !important; }
