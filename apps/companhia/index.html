@@ -65,10 +65,16 @@
         <div class="lnux-painel-cabeca">
           <span id="conversa-titulo">Conversa</span>
           <span class="espaco"></span>
-          <span class="selo-ia" id="selo-ia" title="De onde vêm as respostas"></span>
+          <button type="button" class="selo-ia" id="selo-ia" title="De onde vêm as respostas"></button>
           <span id="botoes-conversa"></span>
         </div>
         <div class="mensagens" id="mensagens" aria-live="polite" tabindex="0"></div>
+        <div class="aviso-ia" id="aviso-ia" hidden>
+          <span class="aviso-ia-estrela" aria-hidden="true"></span>
+          <span class="aviso-ia-texto"><b>Conecte uma IA</b> para ela conversar de verdade (o Gemini é grátis). Sem IA, ela responde com frases prontas.</span>
+          <button type="button" class="lnux-botao primario pequeno" id="aviso-ia-conectar">Conectar</button>
+          <button type="button" class="aviso-ia-fechar" id="aviso-ia-fechar" aria-label="Fechar" title="Fechar">×</button>
+        </div>
         <div class="digitando" id="digitando" hidden><span></span><span></span><span></span></div>
         <form class="entrada" id="form-entrada" autocomplete="off">
           <button class="lnux-botao icone" type="button" id="botao-mic" title="Falar (microfone)" aria-label="Falar pelo microfone"></button>
@@ -136,6 +142,7 @@
   <script src="js/estudio-itens.js"></script>
   <script src="js/conversao.js"></script>
   <script src="js/editor-personagem.js"></script>
+  <script src="js/pagina-ia.js"></script>
   <script src="js/pessoas.js"></script>
   <script src="js/jogo.js"></script>
   <script src="js/app.js"></script>

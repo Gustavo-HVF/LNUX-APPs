@@ -82,12 +82,20 @@
     ajusteDaSala: (ajuste) => { if (sala) sala.mandarAjuste(ajuste).catch(LNUX.erro); } });
   // vídeo numa tela do cenário (YouTube, Vimeo, Twitch, arquivo): segue a personagem ou fica parada; na sala, todos veem
   const videos = new C.Videos({ sala: () => sala, area: palcoArea });
+  /**
+   * O chat bot (modo conversa) é só a personagem: sem andar, voar, cenário, salas, loja e itens — isso é do jogo
+   * (o site). Os itens do Movimento que são do mundo ficam só no jogo.
+   */
+  const DO_MUNDO = /^(Andar pelo cenário|Voar|Cenário \(mapa\)|Conversão: mapas)/;
+  const semSeparadorSobrando = (l) => l.filter((x, i, a) => x !== "-" || (i > 0 && i < a.length - 1 && a[i - 1] !== "-"));
+  const itensDoMovimento = () => semSeparadorSobrando(estudio.itensDoMenu().filter((i) => typeof i === "string" || jogando() || !DO_MUNDO.test(i.rotulo)));
   function atualizarChipMovimento() {
     const b = $("#chip-movimento"), vrm = !!(atual && atual.tipo === "vrm");
     b.hidden = !vrm;
     const andando = vrm && palco3d && palco3d.mundo && palco3d.mundo.andando;
     const voando = andando && palco3d.mundo.voando;
     b.textContent = "🎬 Movimento" + (captura.ligada ? " · câmera" : "") + (voando ? " · voando" : andando ? " · andando" : "");
+    if (!jogando()) b.title = "Captura de movimento, pacotes de movimento e esqueleto";
     b.classList.toggle("ligado", captura.ligada || !!andando);
     palcoArea.classList.toggle("andando", !!andando);
   }
@@ -129,6 +137,10 @@
   function atualizarSeloIA() {
     const s = $("#selo-ia");
     const r = ia.config.rotas.padrao;
+    // o aviso "Conecte uma IA" no chat bot (some quando há uma, ou quando a pessoa fecha)
+    const semIA = !ia.configurada();
+    $("#aviso-ia").hidden = !semIA || jogando() || pref("aviso-ia-fechado", "0") === "1";
+    if (C.webc && C.webc.marcarIA) C.webc.marcarIA(!semIA);
     if (ia.config.motorLocal === "sempre" || !r.provedor) { s.textContent = "motor local"; s.classList.remove("ligada"); s.title = "Sem IA: respostas do motor local (0 tokens). Ligue uma IA em IA › Provedores."; return; }
     const p = ia.provedor(r.provedor);
     s.textContent = (p.local ? "local · " : "") + (r.modelo || p.modelo || p.sugestao || p.nome);
@@ -777,6 +789,42 @@
       return true;
     },
   };
+  /** A página IA: no jogo, a do site; no chat bot, a mesma numa janela por cima. */
+  function abrirIA() {
+    if (jogando() && C.webc && C.webc.ir) { C.webc.ir("ia"); return; }
+    const fundo = el("div", { class: "conversao-janela", role: "dialog", "aria-modal": "true", "aria-label": C.t("IA") });
+    const fechar = el("button", { type: "button", class: "lnux-botao conversao-janela-fechar", onclick: () => { pagina.fechar(); fundo.classList.add("saindo"); setTimeout(() => fundo.remove(), 220); atualizarSeloIA(); } }, C.t("Fechar"));
+    fundo.append(fechar);
+    document.body.append(fundo);
+    const pagina = C.abrirPaginaIA(fundo, { ...ctxIA, conversar: null });
+  }
+  /** A página IA do site (js/pagina-ia.js): ver a IA ligada e ligar uma (a chave e o teste). */
+  const ctxIA = {
+    async estado() {
+      await ia.atualizarChaves();
+      const r = ia.config.rotas.padrao || {}, info = r.provedor ? C.PROVEDORES[r.provedor] : null;
+      const ligado = !!(info && ia.config.motorLocal !== "sempre" && (info.chave !== "sim" || ia.temChave(r.provedor)));
+      return { ligado, provedor: r.provedor || "", nome: info ? info.nome : "", modelo: r.modelo || (r.provedor ? ia.provedor(r.provedor).modelo : "") || (info && info.sugestao) || "",
+        ponte: !!LNUX.ponte.disponivel,
+        provedores: Object.entries(C.PROVEDORES).map(([id, p]) => ({ id, nome: p.nome, site: p.site || "", chave: p.chave, local: !!p.local, tem: ia.temChave(id) })) };
+    },
+    /** Guarda a chave, faz dela a IA da conversa e testa com uma pergunta curtinha. → {modelo, texto} */
+    async conectar(id, chave) {
+      const info = C.PROVEDORES[id], meu = ia.config.provedores[id] || {};
+      if (!info) throw new Error("Provedor desconhecido.");
+      if (info.chave === "sim" && !chave && !ia.temChave(id)) throw new Error(C.t("Cole a chave primeiro."));
+      ia.config.provedores[id] = { ...meu, url: meu.url || info.url, modelo: meu.modelo || info.sugestao || "" };
+      if (chave) await ia.guardarChave(id, chave, meu.url || info.url);
+      ia.config.rotas.padrao = { provedor: id, modelo: ia.config.provedores[id].modelo };
+      if (ia.config.motorLocal === "sempre") ia.config.motorLocal = "simples";
+      ia.salvar();
+      atualizarSeloIA();
+      const r = await ia.conversar({ provedor: id, modelo: ia.config.provedores[id].modelo, sistema: "Responda só: [feliz] Oi!", mensagens: [{ papel: "eu", texto: "Diga oi." }], maxTokens: 30 });
+      return { modelo: r.modelo, texto: C.separarMarcas(r.texto).texto || r.texto };
+    },
+    desligar() { ia.config.motorLocal = "sempre"; ia.salvar(); atualizarSeloIA(); },
+    avancado: () => janelaProvedores(),
+  };
   /** O arquivo precisa ir para a Conversão (um avatar do Unity, um .fbx, um .blend...): avisa e abre. */
   function mandarParaConversao(tipo, arquivos) {
     LNUX.aviso(C.t("Avatares e mapas de outros programas são convertidos na página Conversão: abrindo com o arquivo."), "ok", 6000);
@@ -1062,8 +1110,11 @@
     for (const x of arqs) mapa.set(x.nome, await x.blob());
     const nomes = [...mapa.keys()];
     let destino = nomes.every((n) => /\.(vrma|bvh)$/i.test(n)) ? "movimento" : nomes.some((n) => /\.(blend|obj|dae|stl|ply|3ds|3mf|usdz|unitypackage|vrcw)$/i.test(n)) ? "cenario" : null;
-    if (!destino) destino = await LNUX.dialogo({ titulo: "O que é esse arquivo?", corpo: `${nomes.join(", ")}: um .fbx ou .glb pode ser um movimento (uma animação para a personagem), um cenário (um mapa para ela andar) ou outra personagem (um avatar com esqueleto, convertido para VRM).`,
-      botoes: [{ rotulo: "Cancelar", valor: null }, { rotulo: "Personagem", valor: "personagem" }, { rotulo: "Cenário", valor: "cenario" }, { rotulo: "Movimento", primario: true, valor: "movimento" }] });
+    // (no chat bot não há cenário: um mapa vai para a Conversão, de onde segue para as salas)
+    if (destino === "cenario" && !jogando()) { mandarParaConversao("mapa", arqs); return; }
+    if (!destino) destino = await LNUX.dialogo({ titulo: "O que é esse arquivo?", corpo: jogando() ? `${nomes.join(", ")}: um .fbx ou .glb pode ser um movimento (uma animação para a personagem), um cenário (um mapa para ela andar) ou outra personagem (um avatar com esqueleto, convertido para VRM).`
+      : `${nomes.join(", ")}: um .fbx ou .glb pode ser um movimento (uma animação para a personagem) ou outra personagem (um avatar com esqueleto, convertido para VRM).`,
+      botoes: [{ rotulo: "Cancelar", valor: null }, { rotulo: "Personagem", valor: "personagem" }, ...(jogando() ? [{ rotulo: "Cenário", valor: "cenario" }] : []), { rotulo: "Movimento", primario: true, valor: "movimento" }] });
     if (destino === "personagem") mandarParaConversao("avatar", arqs);
     else if (destino === "movimento") await estudio.receberMovimentos(mapa);
     else if (destino === "cenario") {
@@ -1703,13 +1754,14 @@
   function ajuda() {
     LNUX.dialogo({ titulo: "Primeiros passos", largo: true, corpo: el("div", { class: "ajustes" },
       el("p", { style: { margin: 0 } }, el("b", {}, "1. Personagem: "), "Personagem › Importar ZIP (ou pasta). Funciona com modelos Live2D Cubism 3/4 — os do VTube Studio trazem expressões, movimento parado e ícone. Troque quando quiser em Personagem › Trocar."),
-      el("p", { style: { margin: 0 } }, el("b", {}, "2. Conversa: "), "Sem configurar nada, o motor local conversa o básico (0 tokens). Para conversar de verdade, ligue uma IA em IA › Provedores: ChatGPT, Claude, Gemini, OpenRouter, Groq, DeepSeek... ou uma IA local (Ollama, LM Studio, llama.cpp) — nada sai do aparelho."),
+      el("p", { style: { margin: 0 } }, el("b", {}, "2. Conversa: "), "Sem configurar nada, o motor local conversa o básico (0 tokens). Para conversar de verdade, ligue uma IA em IA › Conectar uma IA (o Gemini é grátis; o botão da IA no alto da conversa também abre): ChatGPT, Claude, Gemini, OpenRouter, Groq, DeepSeek... ou uma IA local (Ollama, LM Studio, llama.cpp) — nada sai do aparelho."),
       el("p", { style: { margin: 0 } }, el("b", {}, "3. Economia: "), "IA › Rotas: um modelo barato/local para as tarefas leves (toques, memória, saudações), um mais forte para perguntas difíceis. Também dá para usar o claude-code-router como provedor."),
       el("p", { style: { margin: 0 } }, el("b", {}, "4. Voz: "), "Voz › Configurar: voz do navegador (grátis), ElevenLabs, OpenAI, VoiceStudio (no aparelho) ou outro servidor compatível. O microfone ao lado da caixa de texto escuta você; \"Mãos livres\" deixa a conversa toda por voz."),
       el("p", { style: { margin: 0 } }, el("b", {}, "5. Toques: "), "Toque, toque duas vezes, segure, faça carinho (vai e volta) ou puxe: cabeça (cafuné), chapéu, orelhas, bochechas, ombros, mãos, barriga e pés (cócegas). Exibir › Mostrar áreas de toque; Personagem › Áreas de toque para ajustar."),
       el("p", { style: { margin: 0 } }, el("b", {}, "6. Memória: "), "As conversas ficam neste aparelho. Ao abrir, ela relê o que ficou e lembra de você (nome, gostos, planos). Conversa › O que ela lembra, para ver, corrigir, exportar ou copiar para uma pasta do aparelho."),
       el("p", { style: { margin: 0 } }, el("b", {}, "Expressões: "), "os botões embaixo da personagem ligam/desligam as expressões do modelo, como os atalhos do VTube Studio. Personagem › Emoções liga expressões a cada emoção."),
-      el("p", { style: { margin: 0 } }, el("b", {}, "Movimento (personagens VRoid): "), "o menu Movimento (ou o botão 🎬 no palco) tem a captura de movimento pela câmera (rosto, olhos, tronco, braços, mãos, dedos e pernas), os pacotes de movimento (.vrma, .fbx do Mixamo, .bvh), o cenário para andar (W A S D, Shift corre, Espaço pula) e o ajuste do esqueleto.")),
+      el("p", { style: { margin: 0 } }, el("b", {}, "Movimento (personagens VRoid): "), "o menu Movimento (ou o botão 🎬 no palco) tem a captura de movimento pela câmera (rosto, olhos, tronco, braços, mãos, dedos e pernas), os pacotes de movimento (.vrma, .fbx do Mixamo, .bvh) e o ajuste do esqueleto."),
+      el("p", { class: "fraco", style: { margin: 0 } }, "Andar pelos cenários, as salas com outras pessoas e a loja ficam no jogo (Ajuda › Trocar de modo).")),
       botoes: [{ rotulo: "Entendi", primario: true, valor: true }] });
   }
   /** Qualidade das texturas + diagnóstico da placa de vídeo (para quando a personagem aparece preta ou o app fica lento). */
@@ -2056,7 +2108,7 @@
     live2d = null;
     montarTelaDoJogo();
     await mostrarVazio();
-    C.webc.montar({ conversao: ctxConversao, editor: ctxEditor, salas: ctxSalas, loja: ctxLoja, sala: () => sala, sairDaSala: () => sairDaSala(false), mochila: () => montarMochila(),
+    C.webc.montar({ conversao: ctxConversao, editor: ctxEditor, ia: ctxIA, salas: ctxSalas, loja: ctxLoja, sala: () => sala, sairDaSala: () => sairDaSala(false), mochila: () => montarMochila(),
       conversar: () => { if (sala && sala.dentro) sala.sair(); history.replaceState(null, "", location.pathname + location.search + "#modo=conversa"); location.reload(); } });
     ligarCabecalhoDoJogo();
     atualizarSala();
@@ -2122,6 +2174,7 @@
       { rotulo: "Parar de falar", atalho: "Esc", acao: () => { voz.parar(); if (pedido) pedido.abort(); } },
     ] },
     { rotulo: "IA", itens: [
+      { rotulo: "Conectar uma IA (Gemini, ChatGPT, Claude...)...", acao: abrirIA },
       { rotulo: "Provedores e chaves...", acao: janelaProvedores },
       { rotulo: "Rotas e economia de tokens...", acao: janelaRotas },
       "-",
@@ -2138,7 +2191,7 @@
       { rotulo: "Ouvir (microfone)", atalho: "Ctrl+Shift+M", acao: ouvir, ativo: comPersonagem },
       { rotulo: "Testar a voz", acao: () => { voz.destravar(); voz.parar(); voz.falar("Oi! Tudo bem? Essa é a minha voz.", "feliz"); } },
     ] },
-    { rotulo: "Movimento", itens: estudio.itensDoMenu() },
+    { rotulo: "Movimento", itens: itensDoMovimento() },
     { rotulo: "Exibir", itens: [
       { rotulo: "Rosto", acao: () => enquadrar("rosto"), ativo: comPersonagem, marcado: () => palco.enquadramento.modo === "rosto" },
       { rotulo: "Busto", acao: () => enquadrar("busto"), ativo: comPersonagem, marcado: () => palco.enquadramento.modo === "busto" },
@@ -2165,7 +2218,10 @@
   /** Os menus do modo escolhido. Jogando, somem a conversa com o chat bot, a IA, a voz e a memória; entra o menu Sala. */
   function menusDoModo() {
     const trocar = { rotulo: jogando() ? "Trocar de modo (conversar com a personagem)..." : "Trocar de modo (jogar com outras pessoas)...", acao: trocarModo };
-    if (!jogando()) return menus.map((m) => (m.rotulo === "Ajuda" ? { ...m, itens: [...m.itens, "-", trocar] } : m));
+    if (!jogando()) {
+      const doJogo = new Set(["Loja: personagens, mapas e animações...", "Luz e sombras realistas (no cenário)"]);
+      return menus.map((m) => ({ ...m, itens: semSeparadorSobrando([...m.itens.filter((i) => typeof i === "string" || !doJogo.has(i.rotulo)), ...(m.rotulo === "Ajuda" ? ["-", trocar] : [])]) }));
+    }
     const naSala = () => !!(sala && sala.dentro), dono = () => naSala() && !!sala.chave;
     const semIA = new Set(["Perfil e personalidade...", "Emoções e expressões...", "Áreas de toque...", "Voz desta personagem...", "Mostrar áreas de toque", "Primeiros passos", "Núcleo do Live2D..."]);
     const menuConta = { rotulo: "Conta", itens: [
@@ -2220,6 +2276,10 @@
   $("#botao-enviar").innerHTML = LNUX.icone("play");
   $("#botao-mic").innerHTML = LNUX.icone("microfone");
   $("#botao-mic").addEventListener("click", ouvir);
+  $("#selo-ia").addEventListener("click", abrirIA);
+  $("#aviso-ia-conectar").addEventListener("click", abrirIA);
+  $("#aviso-ia-fechar").addEventListener("click", () => { gravarPref("aviso-ia-fechado", "1"); $("#aviso-ia").hidden = true; });
+  $(".aviso-ia-estrela").append(C.iconeIA(22));
   if (!voz.podeOuvir()) $("#botao-mic").title = "Este navegador não reconhece fala (use Chrome, Edge ou Safari)";
   $("#opcao-falar").checked = voz.config.falar;
   $("#opcao-falar").addEventListener("change", (e) => { voz.config.falar = e.target.checked; voz.salvar(); if (!e.target.checked) voz.parar(); });
@@ -2235,7 +2295,7 @@
   $("#chip-roupa").addEventListener("click", menuRoupa);
   $("#chip-sala").addEventListener("click", () => { if (sala && sala.dentro) mostrarLinks(); else janelaSala(); });
   window.addEventListener("pagehide", () => { if (sala && sala.dentro) sala.sair(); });
-  $("#chip-movimento").addEventListener("click", () => { const r = $("#chip-movimento").getBoundingClientRect(); LNUX.abrirMenu(estudio.itensDoMenu(), r.left, r.bottom + 4, $("#chip-movimento")); });
+  $("#chip-movimento").addEventListener("click", () => { const r = $("#chip-movimento").getBoundingClientRect(); LNUX.abrirMenu(itensDoMovimento(), r.left, r.bottom + 4, $("#chip-movimento")); });
   palco.on("mundo", () => atualizarChipMovimento());
   palco.on("voo", () => { atualizarChipMovimento(); estudio.atualizar(); });
   palco.on("voo-negado", () => LNUX.aviso("Na sala, só quem criou pode voar (atravessar as paredes).", "alerta"));
@@ -2277,7 +2337,7 @@
 
   // Para os testes automáticos e para quem quiser mexer pelo console
   window.Companhia = {
-    palco, ia, voz, mem, enviar, abrirPersonagem, get jogo() { return jogo; }, importarPacote, tentarNucleo, instalarNucleo, vestir, janelaRoupas, abrirEditor, captura, estudio, janelaSala, abrirLoja, usarDaLoja, videos,
+    palco, ia, voz, mem, enviar, abrirPersonagem, get jogo() { return jogo; }, importarPacote, tentarNucleo, instalarNucleo, vestir, janelaRoupas, abrirEditor, abrirIA, salas: ctxSalas, captura, estudio, janelaSala, abrirLoja, usarDaLoja, videos,
     get lojaDisponivel() { return lojaDisponivel; },
     get sala() { return sala; }, get modo() { return MODO; },
     get atual() { return atual; }, get estado() { return est; }, get live2d() { return live2d; }, get respondendo() { return respondendo; }, get pronto() { return pronto; },

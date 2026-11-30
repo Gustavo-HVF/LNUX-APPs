@@ -116,6 +116,20 @@ def _():
     assert status == 301 and cab["Location"] == "/comum/"
 
 
+@caso("Apps: JS e CSS vão em gzip (para quem aceita), com ETag; o mesmo ETag recebe 304; pedaços (Range) vão sem compressão")
+def _():
+    import gzip as _gz
+    status, cab, dados = S.pedir("GET", "/comum/lnux.js", token=False, cabecalhos={"Accept-Encoding": "gzip, deflate"})
+    assert status == 200 and cab.get("Content-Encoding") == "gzip" and cab.get("Vary") == "Accept-Encoding" and b"LNUX" in _gz.decompress(dados)
+    etag = cab["ETag"]
+    status, cab2, cru = S.pedir("GET", "/comum/lnux.js", token=False)
+    assert status == 200 and "Content-Encoding" not in cab2 and cab2["ETag"] == etag and _gz.decompress(dados) == cru
+    status, cab3, vazio = S.pedir("GET", "/comum/lnux.js", token=False, cabecalhos={"If-None-Match": etag})
+    assert status == 304 and vazio == b"" and cab3["ETag"] == etag
+    status, cab4, pedaco = S.pedir("GET", "/comum/lnux.js", token=False, cabecalhos={"Accept-Encoding": "gzip", "Range": "bytes=0-9"})
+    assert status == 206 and "Content-Encoding" not in cab4 and pedaco == cru[:10]
+
+
 @caso("Chave: sem a chave ou com a chave errada a ponte recusa (401)")
 def _():
     assert S.pedir("GET", "/api/estado", token=False)[0] == 401

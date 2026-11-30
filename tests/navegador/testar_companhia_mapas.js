@@ -126,7 +126,7 @@ const ok = (c, m) => { if (c) { passos++; console.log("  ✔ " + m); } else { er
     ok(/nenhuma malha/.test(erro), "um arquivo sem malha é recusado com explicação: " + erro);
 
     // ── pela tela: abrir o .blend como cenário ──
-    await menu("Movimento", "Cenário (mapa)...");
+    await ev(() => { window.Companhia.estudio.painelCenario(); }); // (o chat bot não tem mais o cenário no menu: o painel é aberto direto)
     await pagina.waitForSelector('.painel-estudio:has-text("Cenário")');
     ok(/\.blend/.test(await pagina.textContent(".painel-estudio")) && await pagina.isVisible('.painel-estudio button:text-is("Converter um mapa (Unity, Blender, FBX...)...")'), "o painel Cenário diz os formatos que converte (com o .blend) e tem o botão de só converter");
     // (o .blend vai para a página Conversão, já com o arquivo: converte e usa)

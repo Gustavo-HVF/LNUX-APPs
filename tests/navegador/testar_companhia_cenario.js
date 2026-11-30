@@ -60,7 +60,7 @@ const ok = (c, m) => { if (c) { passos++; console.log("  ✔ " + m); } else { er
     ok(Math.abs(p.y - 0.2) < 0.03 && Math.abs(p.x) < 0.5 && Math.abs(p.z) < 0.5, `num mapa fechado, ela nasce no piso de dentro (y = ${p.y.toFixed(2)}), não em cima do telhado (y = 3,4)`);
 
     // a posição do mapa, no painel do cenário
-    await ana.menu("Movimento", "Cenário (mapa)...");
+    await ana.ev(() => { window.Companhia.estudio.painelCenario(); }); // (no chat bot o cenário saiu do menu)
     await ana.pagina.click('.painel-estudio .posicao-mapa summary');
     await ana.pagina.waitForSelector('.painel-estudio input[aria-label="Para cima e para baixo (Y)"]');
     const eixos = await ana.pagina.locator('.painel-estudio .posicao-mapa input[type="range"]').count();
