@@ -98,7 +98,7 @@ const ok = (c, m) => { if (c) { passos++; console.log("  ✔ " + m); } else { er
     ({ menu, itemDoMenu } = menus(pagina));
     await pagina.goto(`${BASE}/apps/companhia/#token=${TOKEN}&modo=conversa`, { waitUntil: "commit" });
 
-    await pagina.waitForFunction(() => window.Companhia && document.querySelector(".lnux-menubar button"), null, { timeout: 30000, polling: 250 });
+    await pagina.waitForFunction(() => window.Companhia && document.querySelector(".lnux-menubar button"), null, { timeout: 90000, polling: 250 }); // (sem internet, as fontes demoram a desistir)
     await pagina.evaluate((id) => window.Companhia.abrirPersonagem(id, { saudar: false }), ids.p1);
     await pagina.waitForFunction(() => window.Companhia.atual && window.Companhia.pronto, null, { timeout: 60000, polling: 250 });
     const andar = await itemDoMenu("Movimento", "Andar pelo cenário (W A S D)"), cenario = await itemDoMenu("Movimento", "Cenário (mapa)..."), voar = await itemDoMenu("Movimento", "Voar, atravessando as paredes (V)");
