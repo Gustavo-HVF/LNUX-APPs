@@ -1482,3 +1482,13 @@ button.selo-ia.ligada::before { content: ""; display: inline-block; width: 7px; 
 .webc-nav-ia .ia-estrela path, .aviso-ia .ia-estrela path { animation-play-state: paused; }
 .webc-nav-ia:hover .ia-estrela path, .aviso-ia:hover .ia-estrela path { animation-play-state: running; }
 :root[data-webc="jogo"] .webc-ia-faixa::before, .webc[hidden] * { animation-play-state: paused; }
+
+/* a Conversão com três escolhas (avatar, mapa, roupa): os botões ficam mais baixos; o ajuste da roupa */
+.conversao-lado > .conversao-escolha { min-height: clamp(120px, 19vh, 220px); }
+.conversao-lado > .conversao-escolha .conversao-icone { inset: 16% 0 26%; }
+.conversao-lado > .conversao-escolha > span:last-child { align-self: end; margin-bottom: 14px; }
+.conversao-lado > .conversao-escolha { place-items: end center; }
+.roupa-deslizante input[type="range"] { width: 100%; accent-color: var(--destaque, #3f4ff5); }
+.roupa-valor { font-weight: 400; opacity: .7; }
+.conversao-resultado[data-refazendo] #roupa-baixar, .conversao-resultado[data-refazendo] #roupa-vestir { opacity: .5; pointer-events: none; }
+.conversao-resultado .conversao-linha { background: var(--painel-2, #f2f2f2); min-height: 0; }

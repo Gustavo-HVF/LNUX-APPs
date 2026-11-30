@@ -336,6 +336,7 @@
 
   /** O que mudou no WEBC (os mais novos primeiro). */
   const MUDANCAS = [
+    "Novo: converter roupa, na página Conversão. Vista uma roupa ou um acessório (.fbx, .glb, ZIP ou .unitypackage, como os do VRChat e do Booth) na sua personagem: com os ossos do corpo, cada parte acompanha o osso dela; um acessório (rabo, orelhas, asas) é preso no osso certo, no tamanho dela, e os ossos que ele traz ganham balanço. Escolha a cor que veio junto, ajuste o tamanho, a altura e a frente vendo a prévia, e baixe o .vrm ou vista (vira uma versão dela).",
     "Reorganização: o chat bot ficou só com a personagem (andar, cenário, salas e loja são do jogo), a IA ganhou a página IA (conecte o Gemini grátis em dois passos) e destaque no alto e no início, o site carrega mais rápido (arquivos comprimidos e guardados no navegador) e tudo entra com animações. Conserto: trocar de personagem dentro de uma sala não volta mais para o cenário da primeira sala.",
     "Novo Editor de personagem (no início do site e em Personagem): troque de avatar e escolha a roupa, o cabelo, os olhos e os acessórios que ele traz, com a prévia 3D. As peças que o autor deixou desligadas no Unity começam escondidas, e os avatares convertidos ficam mais leves (um pedaço por material).",
     "Nova página Conversão no início do site: avatares e mapas de outros programas com a prévia 3D, a resolução e o formato das texturas (JPG, PNG, KTX2), baixar ou usar. A ajuda da IA (Gemini) sugere ossos e texturas quando o arquivo não diz.",

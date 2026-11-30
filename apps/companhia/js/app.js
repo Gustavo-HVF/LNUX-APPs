@@ -836,6 +836,22 @@
    */
   const ctxConversao = {
     abrirShaders: () => abrirShaders(),
+    // ── a roupa (js/conversor-roupa.js): quem pode vestir, ler a personagem e guardar a versão vestida
+    async personagensVRM() {
+      const quem = (jogando() && !(sala && sala.dentro) ? pref("sala-avatar", "") : "") || (atual && atual.id) || "";
+      return (await C.listarPersonagens()).filter((p) => p.tipo === "vrm").map((p) => ({ id: p.id, nome: p.nome, atual: p.id === quem }));
+    },
+    lerPersonagem: async (id) => (atual && atual.id === id ? atual : C.lerPersonagem(id)),
+    /** A personagem vestida vira uma versão dela (como as roupas do VRoid), já vestida. */
+    async vestirRoupa(id, blob, nomeRoupa) {
+      const p = atual && atual.id === id ? atual : await C.lerPersonagem(id);
+      if (!p) throw new Error("Essa personagem não está mais guardada.");
+      const base = (p.roupas.find((r) => r.id === p.roupaAtual) || p.roupas[0]).nome;
+      const r = await C.adicionarRoupa(p, blob, `${base} + ${nomeRoupa}`);
+      if (atual && atual.id === id) await vestir(r.id);
+      else { p.roupaAtual = r.id; await C.salvarPersonagem(p); }
+      return r;
+    },
     /** Um avatar → {saida (Map com o .vrm e as variações), r (o resultado do conversor: resumo, avisos), refazerOssos()} ou null. */
     async converterAvatar(a, opcoes) {
       const blob = await a.blob();

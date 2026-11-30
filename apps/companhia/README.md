@@ -487,8 +487,8 @@ VTube Studio). Quando o nome parece roupa (clothe, outfit, hat...), elas também
 
 Todo avatar ou mapa de outro programa passa por **um lugar só**: a página **Conversão** (o quadrado *Conversão* no
 início do site; no modo conversa, *Personagem › Conversão*, que abre a mesma página numa janela). Ela tem a **prévia
-3D** (à esquerda: arraste para girar, a rodinha aproxima) e, à direita, **converter avatar** e **converter mapa**.
-Cada um abre um painel (o X volta) com:
+3D** (à esquerda: arraste para girar, a rodinha aproxima) e, à direita, **converter avatar**, **converter mapa**
+e **converter roupa** (mais abaixo). Cada um abre um painel (o X volta) com:
 
 - o **arquivo** (escolher, ou soltar na página);
 - a **resolução das texturas** (512, 1024, 2048 ou 4096 px) e o **formato** (automático — JPG nas fotos, PNG onde há
@@ -506,6 +506,26 @@ Convertido, a prévia mostra o resultado e o painel diz o que foi feito (o resum
 Os outros lugares não convertem mais: *Importar ZIP ou .vrm*, soltar um arquivo no palco e *Abrir cenário* aceitam o
 que já está pronto (`.vrm`, ZIP do VRoid/Live2D, `.glb`) e mandam o resto para a Conversão, já com o arquivo. Na loja,
 publica-se o `.vrm` ou o `.glb` que saiu de lá.
+
+### Converter roupa
+
+O terceiro botão da Conversão, **converter roupa**, veste uma roupa ou um acessório numa personagem `.vrm` (as
+guardadas): o arquivo (`.fbx`, `.glb`, um ZIP com o modelo e as texturas, ou um `.unitypackage`), **quem veste**, a
+**textura** (a do arquivo ou uma das imagens que vieram junto: as cores, como "Black and White" e "Colorful"), a
+resolução e o **balanço**. **Vestir e converter** mostra a personagem vestida na prévia.
+
+- **Roupa com os ossos do corpo** (uma camisa, um vestido feitos para outro avatar): cada osso da roupa é ligado ao osso
+  igual da personagem — pelo mesmo nome, ou pelo papel (`Hips`, `J_Bip_L_UpperArm`, `mixamorig:LeftForeArm`,
+  `Thigh.R`...) — e cada parte da roupa vai junto com o osso dela, no tamanho da personagem (como o *Merge Armature*).
+- **Acessório só com ossos próprios** (um rabo, orelhas, asas, um chapéu): é preso num osso da personagem — pelo nome
+  dos ossos dele: rabo e saia no quadril; orelhas, cabelo, chapéu e óculos na cabeça; asas e capa no peito — na altura
+  e no tamanho dela. Ajuste **Prender em**, **Tamanho**, **Altura** e **Para a frente**: a prévia refaz na hora.
+- **Balanço**: os ossos que a roupa traz e a personagem não tem (o rabo, a saia, as fitas) viram *spring bones* do VRM
+  (no VRM 1.0, `VRMC_springBone`; no 0.x, `secondaryAnimation`).
+- O `.vrm` da personagem **não é refeito**: a roupa (a malha, os materiais em MToon, as texturas e os ossos novos) é
+  acrescentada ao arquivo, e o resto — o esqueleto de pessoa, as expressões, os materiais e o balanço que já tinha —
+  fica igual. **Baixar .vrm** entrega a personagem vestida; **Vestir na personagem** guarda como uma **versão** nova
+  dela ("Creme + Streamer Tail"), já em uso, e as peças aparecem no Editor de personagem.
 
 ## Avatares do Unity e do VRChat (.unitypackage, .fbx)
 
@@ -986,6 +1006,7 @@ js/unity-textura.js as texturas guardadas pelo Unity (Texture2D .asset: RGBA, RG
 js/ktx2.js         texturas KTX2 (Basis Universal): abrir cenários com elas e regravar um .glb com elas
 js/conversao.js    a página Conversão do site: a prévia 3D, converter avatar e mapa (as opções), baixar e usar
 js/editor-personagem.js  o Editor de personagem: trocar de avatar e escolher as peças (roupa, cabelo, olhos...)
+js/conversor-roupa.js  o conversor de roupas: vestir uma roupa ou um acessório num .vrm (ossos ligados, balanço)
 js/pagina-ia.js    a página IA: a IA ligada e conectar uma (o Gemini primeiro: a chave, conectar e testar)
 js/ajuda-ia.js     a ajuda da IA no conversor (Gemini ou a IA configurada): ossos e texturas quando o arquivo não diz
 js/colisao.js      o que segura a pessoa no cenário, e as plantas que dobram com o vento e com quem passa
@@ -1040,6 +1061,7 @@ python3 tests/testar_navegador.py companhia_corpo   # menu Movimento
 python3 tests/testar_navegador.py companhia_mapas   # conversor de mapas (.blend e outros → .glb)
 python3 tests/testar_navegador.py companhia_sala    # salas: duas pessoas (dois navegadores) na mesma sala
 python3 tests/testar_navegador.py companhia_avatar  # avatares do Unity (.unitypackage, .fbx) → .vrm
+python3 tests/testar_navegador.py companhia_roupa      # o conversor de roupas: um rabo (acessório, com balanço) e uma camisa (ossos do corpo)
 python3 tests/testar_navegador.py companhia_reorganizacao  # o chat bot sem o jogo, a página IA e o cenário da sala ao trocar de personagem
 python3 tests/testar_navegador.py companhia_editor     # o Editor de personagem: peças por parte, as desligadas pelo autor, salvar e restaurar
 python3 tests/testar_navegador.py companhia_conversao  # a página Conversão: mapa e avatar, opções de textura, baixar e usar
