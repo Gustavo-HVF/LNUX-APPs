@@ -25,6 +25,7 @@
   const ICONES = {
     avatar: '<svg viewBox="0 0 64 64" fill="currentColor" aria-hidden="true"><circle cx="32" cy="9" r="7"/><path d="M22 19h20a4 4 0 0 1 4 4v19a2.5 2.5 0 0 1-5 0V26h-1v33a3 3 0 0 1-6 0V41h-4v18a3 3 0 0 1-6 0V26h-1v16a2.5 2.5 0 0 1-5 0V23a4 4 0 0 1 4-4Z"/></svg>',
     mapa: '<svg viewBox="0 0 64 64" fill="currentColor" aria-hidden="true"><path d="M32 6 4 30h8v26h14V40h12v16h14V30h8L46 18V8h-6v5Z"/></svg>',
+    roupa: '<svg viewBox="0 0 64 64" fill="currentColor" aria-hidden="true"><path d="M23 6h18c0 5-4 9-9 9s-9-4-9-9Zm-4 1 4-1c1 7 5 12 9 12s8-5 9-12l4 1 15 9-6 13-7-4v34H17V24l-7 4-6-13Z"/></svg>',
     fechar: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>',
   };
   const svg = (k) => { const s = el("span", { class: "conversao-icone" }); s.innerHTML = ICONES[k]; return s; };
@@ -128,7 +129,125 @@
     function inicio() {
       lado.replaceChildren(
         el("button", { type: "button", class: "conversao-escolha", "data-tipo": "avatar", onclick: () => painel("avatar") }, svg("avatar"), el("span", {}, t("converter avatar"))),
-        el("button", { type: "button", class: "conversao-escolha", "data-tipo": "mapa", onclick: () => painel("mapa") }, svg("mapa"), el("span", {}, t("converter mapa"))));
+        el("button", { type: "button", class: "conversao-escolha", "data-tipo": "mapa", onclick: () => painel("mapa") }, svg("mapa"), el("span", {}, t("converter mapa"))),
+        ctx.vestirRoupa ? el("button", { type: "button", class: "conversao-escolha", "data-tipo": "roupa", onclick: () => painelRoupa() }, svg("roupa"), el("span", {}, t("converter roupa"))) : null);
+    }
+
+    /**
+     * O painel da roupa (js/conversor-roupa.js): o arquivo da roupa, a personagem que vai vestir, a textura (as cores
+     * que vieram junto) e, convertida, o ajuste (o osso onde prender, o tamanho, a altura e a frente) com a prévia.
+     */
+    function painelRoupa() {
+      const pref = C.conversor.texturasEscolhidas();
+      let arquivos = null, nomeRoupa = "", roupa = null, avatar = null, resultado = null, ajuste = null, refazer = null;
+      const nomeArq = el("span", { class: "conversao-arquivo-nome" }, t("Nenhum arquivo escolhido"));
+      const selPersonagem = el("select", { class: "lnux-selecao", id: "roupa-personagem", "aria-label": t("Quem veste") }, el("option", { value: "" }, t("Carregando...")));
+      const selTextura = el("select", { class: "lnux-selecao", id: "roupa-textura", "aria-label": t("Textura da roupa") }, el("option", { value: "" }, t("A do arquivo")));
+      const resolucao = el("select", { class: "lnux-selecao", id: "roupa-resolucao", "aria-label": t("Resolução das texturas") },
+        [[512, "512 px (leve, celular)"], [1024, "1024 px (recomendado)"], [2048, "2048 px (mais nítido)"], [4096, "4096 px (máximo)"]].map(([v, r]) => el("option", { value: v, selected: v === pref.maior }, t(r))));
+      const balanco = el("input", { type: "checkbox", id: "roupa-balanco", checked: true });
+      const converter = el("button", { type: "button", class: "lnux-botao primario conversao-converter", id: "roupa-converter", disabled: true, onclick: () => fazer().catch((e) => { LNUX.erro(e); converter.disabled = false; }) }, t("Vestir e converter"));
+      const area = el("div", { class: "conversao-resultado", hidden: true });
+      ctx.personagensVRM().then((lista) => {
+        selPersonagem.replaceChildren(...(lista.length ? lista.map((p) => el("option", { value: p.id, selected: p.atual }, p.nome)) : [el("option", { value: "" }, t("Nenhuma personagem .vrm: importe ou converta um avatar primeiro"))]));
+        atualizarBotao();
+      }).catch(LNUX.erro);
+      const atualizarBotao = () => { converter.disabled = !(arquivos && selPersonagem.value); };
+      selPersonagem.addEventListener("change", () => { avatar = null; atualizarBotao(); });
+      const definir = async (lista) => {
+        // o arquivo: um .fbx/.glb solto, um ZIP ou um .unitypackage
+        const mapa = new Map();
+        for (const a of lista) {
+          const b = await a.blob();
+          if (/\.zip$/i.test(a.nome)) for (const [n, x] of await C.pacoteDoZip(b)) mapa.set(n, x);
+          else if (/\.unitypackage$/i.test(a.nome)) for (const [n, x] of await C.lerUnityPackage(b)) mapa.set(n, x);
+          else mapa.set(a.nome, b);
+        }
+        arquivos = mapa; nomeRoupa = LNUX.nomeSemExtensao(lista[0].nome); roupa = null;
+        nomeArq.textContent = lista.map((x) => x.nome).join(", ");
+        const imagens = [...mapa.keys()].filter((n) => /\.(png|jpe?g|webp)$/i.test(n) && !/(^|\/)(__MACOSX|\.)/.test(n)).sort();
+        selTextura.replaceChildren(el("option", { value: "" }, t("A do arquivo")), ...imagens.map((n) => el("option", { value: n }, n.split("/").pop().replace(/\.[^.]+$/, ""))));
+        if (imagens.length) selTextura.value = imagens[0];
+        atualizarBotao();
+      };
+      painelAtual = { definirArquivos: (l) => definir(l).catch(LNUX.erro) };
+      const escolher = el("button", { type: "button", class: "lnux-botao", id: "roupa-escolher", onclick: async () => {
+        const a = await LNUX.arquivos.abrir({ titulo: t("Roupa ou acessório (.fbx, .glb, ZIP ou .unitypackage)"), aceitar: ".fbx,.glb,.gltf,.zip,.unitypackage", multiplos: true });
+        if (a && a.length) await definir(a);
+      } }, t("Escolher arquivo..."));
+      lado.replaceChildren(el("div", { class: "conversao-painel", "data-tipo": "roupa" },
+        el("header", { class: "conversao-painel-topo" }, svg("roupa"), el("h2", {}, t("converter roupa")),
+          el("button", { type: "button", class: "conversao-fechar", "aria-label": t("Fechar"), title: t("Fechar"), onclick: () => { previa.limpar(); vazio.hidden = false; inicio(); } }, svg("fechar"))),
+        el("div", { class: "conversao-linhas" },
+          el("div", { class: "conversao-linha" }, el("span", { class: "conversao-rotulo" }, t("Roupa ou acessório")), el("div", { class: "conversao-arquivo" }, escolher, nomeArq)),
+          el("label", { class: "conversao-linha" }, el("span", { class: "conversao-rotulo" }, t("Quem veste")), selPersonagem),
+          el("label", { class: "conversao-linha" }, el("span", { class: "conversao-rotulo" }, t("Textura (as cores que vieram junto)")), selTextura),
+          el("label", { class: "conversao-linha" }, el("span", { class: "conversao-rotulo" }, t("Resolução das texturas")), resolucao),
+          el("label", { class: "conversao-linha conversao-alternar" }, balanco, el("span", {}, el("b", {}, t("Balanço")), el("small", {}, t("Os ossos que a roupa traz (rabo, saia, fitas) balançam com o movimento."))))),
+        converter, area));
+      caixa.ondragover = (e) => { e.preventDefault(); caixa.classList.add("soltando"); };
+      caixa.ondragleave = () => caixa.classList.remove("soltando");
+      caixa.ondrop = (e) => { e.preventDefault(); caixa.classList.remove("soltando"); const fs = [...(e.dataTransfer.files || [])].map((f) => ({ nome: f.name, blob: async () => f })); if (fs.length) definir(fs).catch(LNUX.erro); };
+
+      async function fazer() {
+        converter.disabled = true;
+        const prog = el("p", { class: "ia-resultado testando" }, t("Lendo a roupa..."));
+        area.replaceChildren(prog); area.hidden = false;
+        if (!roupa) roupa = await C.roupa.ler(arquivos);
+        prog.textContent = t("Lendo a personagem...");
+        const p = await ctx.lerPersonagem(selPersonagem.value);
+        const versao = p.roupas.find((r) => r.id === p.roupaAtual) || p.roupas[0];
+        if (!avatar || avatar.id !== p.id) { avatar = await C.roupa.lerAvatar(versao.blob); avatar.id = p.id; avatar.personagem = p; }
+        ajuste = C.roupa.ajustePadrao(roupa, avatar);
+        try { LNUX.preferencia.gravar("companhia.texturas", JSON.stringify({ ...pref, maior: +resolucao.value })); } catch (e) { /* sem armazenamento */ }
+        await gerar();
+        mostrarAjuste();
+        converter.disabled = false;
+      }
+      async function gerar() {
+        const textura = selTextura.value ? arquivos.get(selTextura.value) : null;
+        resultado = await C.roupa.vestir(roupa, avatar, ajuste, { textura, maior: +resolucao.value, balanco: balanco.checked });
+        vazio.hidden = true;
+        await previa.mostrar(resultado.vrm, { vrm: true });
+      }
+      const OSSOS = [["hips", "Quadril"], ["spine", "Barriga"], ["chest", "Peito"], ["upperChest", "Peito (de cima)"], ["neck", "Pescoço"], ["head", "Cabeça"],
+        ["leftHand", "Mão esquerda"], ["rightHand", "Mão direita"], ["leftUpperLeg", "Coxa esquerda"], ["rightUpperLeg", "Coxa direita"], ["leftFoot", "Pé esquerdo"], ["rightFoot", "Pé direito"]];
+      function mostrarAjuste() {
+        const deslizante = (id, rotulo, min, max, passo, valor, fmt, aplicar) => {
+          const i = el("input", { type: "range", id, min, max, step: passo, value: valor, "aria-label": rotulo });
+          const v = el("span", { class: "roupa-valor" }, fmt(valor));
+          i.addEventListener("input", () => { v.textContent = fmt(+i.value); aplicar(+i.value); agendar(); });
+          return el("label", { class: "conversao-linha roupa-deslizante" }, el("span", { class: "conversao-rotulo" }, rotulo, " ", v), i);
+        };
+        const prender = el("select", { class: "lnux-selecao", id: "roupa-prender", "aria-label": t("Prender em") },
+          OSSOS.filter(([k]) => avatar.humanos[k] !== undefined).map(([k, n]) => el("option", { value: k, selected: k === ajuste.prender }, t(n))));
+        prender.addEventListener("change", () => { ajuste.prender = prender.value; agendar(); });
+        const corpo = ajuste.modo === "corpo";
+        area.replaceChildren(
+          el("h3", {}, t("{roupa} em {nome}", { roupa: nomeRoupa, nome: avatar.personagem.perfil ? avatar.personagem.perfil.nome : avatar.personagem.nome })),
+          el("ul", { class: "conversao-resumo" },
+            el("li", {}, corpo ? t("Roupa com os ossos do corpo: {n} ossos ligados aos da personagem (cada parte acompanha o osso dela).", { n: ajuste.ligados })
+              : t("Acessório: preso no osso escolhido, no tamanho da personagem.")),
+            el("li", {}, resultado.cadeias ? t("Balanço: {n} cadeia(s) de ossos.", { n: resultado.cadeias }) : t("Sem balanço (a roupa não traz ossos próprios).")),
+            el("li", {}, LNUX.bytes(resultado.vrm.size))),
+          corpo ? null : el("label", { class: "conversao-linha" }, el("span", { class: "conversao-rotulo" }, t("Prender em")), prender),
+          deslizante("roupa-tamanho", t("Tamanho"), 0.3, 3, 0.05, ajuste.tamanho, (x) => Math.round(x * 100) + "%", (x) => { ajuste.tamanho = x; }),
+          corpo ? null : deslizante("roupa-altura", t("Altura"), -0.4, 0.4, 0.01, ajuste.altura, (x) => (x >= 0 ? "+" : "") + Math.round(x * 100) + " cm", (x) => { ajuste.altura = x; }),
+          corpo ? null : deslizante("roupa-frente", t("Para a frente"), -0.4, 0.4, 0.01, ajuste.frente, (x) => (x >= 0 ? "+" : "") + Math.round(x * 100) + " cm", (x) => { ajuste.frente = x; }),
+          el("div", { class: "conversao-acoes" },
+            el("button", { type: "button", class: "lnux-botao", id: "roupa-baixar", onclick: () => LNUX.arquivos.salvar(resultado.vrm, `${avatar.personagem.nome || "personagem"} + ${nomeRoupa}.vrm`, { titulo: t("Salvar a personagem vestida (.vrm)") }).catch(LNUX.erro) }, t("Baixar .vrm")),
+            el("button", { type: "button", class: "lnux-botao primario", id: "roupa-vestir", onclick: async () => {
+              try { await ctx.vestirRoupa(avatar.id, resultado.vrm, nomeRoupa); LNUX.aviso(t("\"{roupa}\" virou uma versão de {nome} (troque no Editor de personagem).", { roupa: nomeRoupa, nome: avatar.personagem.nome }), "ok"); }
+              catch (e) { LNUX.erro(e); }
+            } }, t("Vestir na personagem"))));
+      }
+      // mexer no ajuste refaz a prévia (depois de parar de mexer)
+      const agendar = () => {
+        clearTimeout(refazer);
+        area.dataset.refazendo = "1"; // (a prévia escurece um pouco enquanto refaz)
+        refazer = setTimeout(() => gerar().then(() => { const li = area.querySelector(".conversao-resumo li:last-child"); if (li) li.textContent = LNUX.bytes(resultado.vrm.size); })
+          .catch(LNUX.erro).finally(() => { delete area.dataset.refazendo; }), 450);
+      };
     }
 
     /** O painel de um tipo: as opções, converter, e o resultado (baixar e usar). */
@@ -240,7 +359,10 @@
     }
 
     let painelAtual = null;
-    if (tipo === "avatar" || tipo === "mapa") {
+    if (tipo === "roupa" && ctx.vestirRoupa) {
+      painelRoupa();
+      if (iniciais && iniciais.length && painelAtual) painelAtual.definirArquivos(iniciais);
+    } else if (tipo === "avatar" || tipo === "mapa") {
       painel(tipo);
       if (iniciais && iniciais.length && painelAtual) painelAtual.definirArquivos(tipo === "avatar" ? iniciais.slice(0, 1) : iniciais); // (vindos de Importar ou de soltar no palco)
     } else inicio();
