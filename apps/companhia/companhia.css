@@ -1478,3 +1478,7 @@ button.selo-ia.ligada::before { content: ""; display: inline-block; width: 7px; 
   .webc-eu { padding: 2px; }
 }
 @media (max-width: 360px) { .webc-nav .webc-nav-ia .ia-estrela, .webc-idioma-curto { display: none; } }
+/* a estrela do alto e do aviso do chat bot só brilha com o mouse em cima (não fica desenhando sem parar; o palco 3D precisa do processador) */
+.webc-nav-ia .ia-estrela path, .aviso-ia .ia-estrela path { animation-play-state: paused; }
+.webc-nav-ia:hover .ia-estrela path, .aviso-ia:hover .ia-estrela path { animation-play-state: running; }
+:root[data-webc="jogo"] .webc-ia-faixa::before, .webc[hidden] * { animation-play-state: paused; }
