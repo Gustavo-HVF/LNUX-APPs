@@ -1327,3 +1327,154 @@ html[data-webc="site"] .mira-item { display: none; }
 .editor-textura { display: grid; gap: 2px; }
 .editor-dica { margin: 0; font-size: .85rem; opacity: .7; }
 @media (max-width: 420px) { .editor-categorias { gap: 10px; } }
+
+/* ══ IA em destaque, o visual e as animações (motion) ═══════════════════════════════════════════
+   O desenho de sempre (preto, branco, os cartões grandes e redondos, a cor de destaque do tema); aqui só entram o
+   destaque da IA e o movimento: a marca do alto que desliza, as páginas e os cartões que surgem em sequência, os
+   painéis que trocam deslizando. Com "menos movimento" (do aparelho ou das Opções), nada se mexe. */
+
+/* a estrela da IA: brilha devagar */
+.ia-estrela { display: inline-grid; place-items: center; color: currentColor; }
+.ia-estrela svg { display: block; overflow: visible; }
+.ia-estrela path { transform-box: fill-box; transform-origin: center; }
+.ia-estrela .ia-estrela-grande { animation: ia-brilha 3.2s ease-in-out infinite; }
+.ia-estrela .ia-estrela-p1 { animation: ia-pisca 2.4s ease-in-out infinite .4s; }
+.ia-estrela .ia-estrela-p2 { animation: ia-pisca 2.4s ease-in-out infinite 1.3s; }
+@keyframes ia-brilha { 50% { transform: scale(1.1) rotate(8deg); } }
+@keyframes ia-pisca { 0%, 100% { opacity: .35; transform: scale(.7); } 50% { opacity: 1; transform: scale(1.1); } }
+
+/* o alto: IA ao lado das páginas, com a bolinha (verde: ligada); a marca que desliza até a página aberta */
+.webc-nav { position: relative; align-items: center; }
+.webc-nav button { position: relative; z-index: 1; transition: color .2s; }
+.webc-nav button.ativa { background: transparent; }
+.webc-nav-marca { position: absolute; left: 0; top: 50%; height: 38px; margin-top: -19px; border-radius: 999px; background: var(--hover); opacity: 0; z-index: 0; pointer-events: none;
+  transition: transform .42s cubic-bezier(.2, .9, .2, 1), width .42s cubic-bezier(.2, .9, .2, 1), opacity .2s; }
+.webc-nav-marca.visivel { opacity: 1; }
+.webc-nav .webc-nav-ia { display: inline-flex; align-items: center; gap: 6px; margin-left: 6px; color: var(--text); background: color-mix(in srgb, var(--accent) 14%, transparent); box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--accent) 55%, transparent); }
+.webc-nav .webc-nav-ia .ia-estrela { color: var(--accent); }
+.webc-nav .webc-nav-ia:hover { background: color-mix(in srgb, var(--accent) 24%, transparent); }
+.webc-ia-ponto { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); opacity: .6; transition: background .3s; }
+.webc.ia-ligada .webc-ia-ponto { background: #19c25a; opacity: 1; box-shadow: 0 0 0 3px color-mix(in srgb, #19c25a 30%, transparent); animation: ia-ponto 2.4s ease-in-out infinite; }
+@keyframes ia-ponto { 50% { box-shadow: 0 0 0 6px color-mix(in srgb, #19c25a 0%, transparent); } }
+@media (max-width: 600px) {
+  .webc-nav { display: flex; margin-left: 0; }
+  .webc-nav > button:not(.webc-nav-ia), .webc-nav-marca { display: none; }
+  .webc-nav .webc-nav-ia { margin-left: 0; padding: 7px 10px; }
+}
+
+/* a faixa da IA no início (entre os cartões grandes e os quadrados) */
+.webc-ia-faixa { position: relative; display: flex; align-items: center; gap: clamp(12px, 2vw, 24px); width: 100%; padding: clamp(16px, 2vw, 22px) clamp(18px, 3vw, 34px); border: 0; border-radius: 34px; cursor: pointer;
+  background: var(--accent); color: var(--accent-text, #fff); font: inherit; text-align: left; overflow: hidden; isolation: isolate; box-shadow: var(--shadow); transition: transform .25s cubic-bezier(.2, .8, .2, 1); }
+.webc-ia-faixa::before { content: ""; position: absolute; inset: -40%; z-index: -1; background: conic-gradient(from 0deg, transparent 0 60%, color-mix(in srgb, #fff 28%, transparent) 75%, transparent 90%); animation: ia-gira 7s linear infinite; }
+.webc-ia-faixa::after { content: ""; position: absolute; inset: 0; z-index: -1; background: radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, #fff 18%, transparent), transparent 55%); }
+@keyframes ia-gira { to { transform: rotate(1turn); } }
+.webc-ia-faixa:hover, .webc-ia-faixa:focus-visible { transform: translateY(-4px); outline: none; }
+.webc-ia-faixa:active { transform: scale(.99); }
+.webc-ia-texto { display: grid; gap: 2px; flex: 1; min-width: 0; }
+.webc-ia-texto b { font-size: clamp(1.6rem, 3vw, 2.4rem); font-weight: 800; line-height: 1; letter-spacing: .02em; }
+.webc-ia-sub { opacity: .92; font-size: clamp(.92rem, 1.2vw, 1.08rem); }
+.webc-ia-acao { flex: none; padding: 10px 20px; border-radius: 999px; background: var(--accent-text, #fff); color: var(--accent); font-weight: 800; transition: transform .2s; }
+.webc-ia-faixa:hover .webc-ia-acao { transform: translateX(4px); }
+@media (max-width: 600px) { .webc-ia-faixa { flex-wrap: wrap; border-radius: 28px; } .webc-ia-acao { width: 100%; text-align: center; } }
+
+/* a página IA: o mesmo jeito da Conversão (o quadro da cor de destaque e o painel preto) */
+.pagina-ia .ia-status { display: grid; place-items: center; color: #fff; padding: clamp(22px, 4vw, 48px); background: color-mix(in srgb, var(--destaque, #3f4ff5) 55%, #000); transition: background .5s; }
+.pagina-ia .ia-status.ligada { background: var(--destaque, #3f4ff5); }
+.ia-status-corpo { display: grid; gap: 12px; justify-items: start; max-width: 560px; width: 100%; }
+.ia-status-titulo { font-size: clamp(1.7rem, 3.2vw, 2.8rem); line-height: 1.05; }
+.ia-status-sub { opacity: .9; font-size: 1.05rem; }
+.ia-onde { margin: 6px 0 0; padding: 0; list-style: none; display: grid; gap: 8px; }
+.ia-onde li { background: rgba(255, 255, 255, .14); border-radius: 18px; padding: 10px 14px; }
+.ia-status .lnux-botao { background: #fff; color: #111; border-color: transparent; }
+.ia-status .lnux-botao:hover { background: #f1f1f1; }
+.ia-painel .ia-estrela { color: var(--destaque, #fff); }
+.ia-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.ia-chip { display: inline-flex; align-items: center; gap: 6px; border: 0; border-radius: 999px; padding: 9px 14px; background: rgba(255, 255, 255, .12); color: #fff; font: inherit; font-weight: 700; cursor: pointer; transition: background .2s, transform .2s; }
+.ia-chip:hover { background: rgba(255, 255, 255, .22); transform: translateY(-2px); }
+.ia-chip.escolhido { background: #fff; color: #111; }
+.ia-chip.com-chave::after { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #19c25a; }
+.ia-chip small { font-size: .72em; padding: 2px 7px; border-radius: 999px; background: var(--destaque, #3f4ff5); color: #fff; }
+.ia-outros summary { cursor: pointer; opacity: .8; margin-bottom: 8px; }
+.ia-link { color: var(--destaque, #3f4ff5); font-weight: 700; overflow-wrap: anywhere; }
+.ia-onde-fica { min-height: 0; opacity: .8; }
+.ia-resultado { margin: 0; min-height: 1.4em; font-weight: 600; }
+.ia-resultado.testando { opacity: .8; animation: pulsar 1.2s ease-in-out infinite; }
+.ia-resultado.ok { color: #6fe39b; }
+.ia-resultado.erro { color: #ff9a9a; }
+.ia-avancado { justify-self: start; background: none; border: 0; color: #fff; opacity: .75; text-decoration: underline; cursor: pointer; font: inherit; padding: 0; }
+.ia-avancado:hover { opacity: 1; }
+
+/* o chat bot: o selo da IA vira um botão e, sem IA, o aviso "Conecte uma IA" */
+button.selo-ia { border: 1px solid var(--borda); background: var(--painel-2); border-radius: 999px; padding: 3px 10px; cursor: pointer; font-weight: 700; max-width: 190px; }
+button.selo-ia:hover { border-color: var(--destaque); color: var(--texto); }
+button.selo-ia.ligada { border-color: color-mix(in srgb, var(--ok) 60%, transparent); }
+button.selo-ia.ligada::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); margin-right: 6px; vertical-align: 1px; }
+.aviso-ia { display: flex; align-items: center; gap: 10px; margin: 8px 10px 0; padding: 10px 12px; border-radius: 14px; background: color-mix(in srgb, var(--destaque) 14%, var(--painel)); border: 1px solid color-mix(in srgb, var(--destaque) 45%, transparent);
+  animation: aviso-ia-entra .45s cubic-bezier(.2, .9, .25, 1) both; }
+.aviso-ia[hidden] { display: none; }
+.aviso-ia-estrela { color: var(--destaque); display: flex; }
+.aviso-ia-texto { flex: 1; font-size: .88em; line-height: 1.35; }
+.aviso-ia-fechar { background: none; border: 0; color: var(--texto-3); font-size: 1.2em; cursor: pointer; padding: 0 4px; }
+@keyframes aviso-ia-entra { from { opacity: 0; transform: translateY(-8px); } }
+
+/* as páginas: os cartões e os quadrados surgem um depois do outro */
+@keyframes webc-surge { from { opacity: 0; transform: translateY(26px) scale(.97); } }
+@keyframes webc-surge-lado { from { opacity: 0; transform: translateX(28px); } }
+@keyframes webc-surge-esq { from { opacity: 0; transform: translateX(-28px) scale(.98); } }
+.webc-inicio .webc-cartao, .webc-inicio .webc-ia-faixa, .webc-inicio .webc-quadrado { animation: webc-surge .6s cubic-bezier(.2, .9, .25, 1) both; }
+.webc-inicio .webc-cartao:nth-child(2) { animation-delay: .07s; }
+.webc-inicio .webc-cartao:nth-child(3) { animation-delay: .14s; }
+.webc-inicio .webc-ia-faixa { animation-delay: .2s; }
+.webc-inicio .webc-quadrado { animation-delay: calc(.26s + var(--i, 0) * .05s); }
+.webc-inicio .webc-quadrado:nth-child(1) { --i: 0; } .webc-inicio .webc-quadrado:nth-child(2) { --i: 1; } .webc-inicio .webc-quadrado:nth-child(3) { --i: 2; }
+.webc-inicio .webc-quadrado:nth-child(4) { --i: 3; } .webc-inicio .webc-quadrado:nth-child(5) { --i: 4; } .webc-inicio .webc-quadrado:nth-child(6) { --i: 5; } .webc-inicio .webc-quadrado:nth-child(7) { --i: 6; }
+/* o ícone dos cartões e quadrados se mexe ao passar o mouse */
+.webc-cartao-icone, .webc-quadrado-icone { transition: transform .35s cubic-bezier(.3, 1.6, .5, 1); }
+.webc-cartao:hover .webc-cartao-icone { transform: translateY(-6px) rotate(-6deg) scale(1.08); }
+.webc-quadrado:hover .webc-quadrado-icone { transform: rotate(-8deg) scale(1.1); }
+.webc-quadrado { transition: transform .22s cubic-bezier(.2, .8, .2, 1), box-shadow .22s; }
+.webc-quadrado:hover { box-shadow: 0 14px 34px rgba(0, 0, 0, .22); }
+/* o título das páginas entra deslizando; a página toda, com um leve desfoque */
+.webc-painel-titulo { animation: webc-surge-esq .55s cubic-bezier(.2, .9, .25, 1) both; }
+.webc-pagina.webc-entra { filter: blur(6px); }
+.webc-pagina { transition: opacity .3s ease, transform .38s cubic-bezier(.2, .9, .25, 1), filter .3s ease; }
+
+/* Conversão, Editor e IA: a prévia, os botões e os painéis entram em sequência; trocar de painel desliza */
+.conversao-previa { animation: webc-surge .6s cubic-bezier(.2, .9, .25, 1) both; }
+.conversao-lado > * { animation: webc-surge-lado .45s cubic-bezier(.2, .9, .25, 1) both; }
+.conversao-lado > *:nth-child(2) { animation-delay: .06s; } .conversao-lado > *:nth-child(3) { animation-delay: .12s; } .conversao-lado > *:nth-child(4) { animation-delay: .18s; }
+.conversao-painel .conversao-linha, .conversao-painel .ia-chips, .editor-categorias > * { animation: webc-surge .4s cubic-bezier(.2, .9, .25, 1) both; }
+.conversao-painel .conversao-linha:nth-child(2), .editor-categorias > *:nth-child(2) { animation-delay: .04s; }
+.conversao-painel .conversao-linha:nth-child(3), .editor-categorias > *:nth-child(3) { animation-delay: .08s; }
+.conversao-painel .conversao-linha:nth-child(4), .editor-categorias > *:nth-child(4) { animation-delay: .12s; }
+.conversao-painel .conversao-linha:nth-child(n+5), .editor-categorias > *:nth-child(n+5) { animation-delay: .16s; }
+.conversao-resultado:not([hidden]) { animation: webc-surge .45s cubic-bezier(.2, .9, .25, 1) both; }
+.conversao-escolha .conversao-icone svg { transition: transform .4s cubic-bezier(.3, 1.6, .5, 1); }
+.conversao-escolha:hover .conversao-icone svg { transform: scale(1.08) rotate(-4deg); }
+.conversao-janela { animation: jogo-esmaece .25s ease both; }
+.conversao-janela.saindo { opacity: 0; transition: opacity .2s; }
+.conversao-janela > .webc-painel { animation: webc-surge .45s cubic-bezier(.2, .9, .25, 1) both; }
+
+/* o chat bot: as mensagens entram deslizando */
+.mensagens .msg.eu { animation: msg-eu .32s cubic-bezier(.2, .9, .25, 1) both; }
+.mensagens .msg.ela { animation: msg-ela .36s cubic-bezier(.2, .9, .25, 1) both; }
+@keyframes msg-eu { from { opacity: 0; transform: translateX(16px) scale(.96); } }
+@keyframes msg-ela { from { opacity: 0; transform: translateX(-16px) scale(.96); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .ia-estrela path, .webc-ia-faixa::before, .webc.ia-ligada .webc-ia-ponto, .webc-inicio .webc-cartao, .webc-inicio .webc-ia-faixa, .webc-inicio .webc-quadrado, .webc-painel-titulo,
+  .conversao-previa, .conversao-lado > *, .conversao-painel .conversao-linha, .conversao-painel .ia-chips, .editor-categorias > *, .conversao-resultado, .conversao-janela, .conversao-janela > .webc-painel,
+  .mensagens .msg, .aviso-ia, .ia-resultado.testando { animation: none !important; }
+  .webc-nav-marca, .webc-pagina { transition: none; }
+  .webc-pagina.webc-entra { filter: none; }
+}
+/* no celular: o alto cabe com a IA (sem o separador, ícones mais juntos) */
+@media (max-width: 600px) {
+  .webc-topo { gap: 6px; padding-left: 10px; padding-right: 10px; }
+  .webc-acoes { gap: 2px; }
+  .webc-acoes .webc-separador { display: none; }
+  .webc-icone { padding: 6px; }
+  .webc-logo svg { width: 40px; height: auto; }
+  .webc-eu { padding: 2px; }
+}
+@media (max-width: 360px) { .webc-nav .webc-nav-ia .ia-estrela, .webc-idioma-curto { display: none; } }

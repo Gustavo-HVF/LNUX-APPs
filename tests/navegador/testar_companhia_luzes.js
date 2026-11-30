@@ -68,7 +68,7 @@ const ok = (c, m) => { if (c) { passos++; console.log("  ✔ " + m); } else { er
     await ev(() => window.Companhia.palco.mundo.luzes.definir({ juntas: 8 }));
 
     // ── o painel: hora do dia, tom, apagar uma, pôr uma ──
-    await menu("Movimento", "Cenário (mapa)...");
+    await ev(() => { window.Companhia.estudio.painelCenario(); }); // (o chat bot não tem mais o cenário no menu: o painel é aberto direto)
     await pagina.waitForSelector(".painel-luz .resumo-luzes");
     ok(/Achei 3 luzes: 1 do arquivo, 1 que brilham, 1 pelo nome/.test(await ev(() => document.querySelector(".painel-luz .resumo-luzes").textContent)), "o painel conta as luzes achadas e de onde vieram");
     await pagina.click('.horas-luz [data-hora="noite"]');

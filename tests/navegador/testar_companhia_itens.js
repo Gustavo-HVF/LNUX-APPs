@@ -42,7 +42,7 @@ const ok = (c, m) => { if (c) { passos++; console.log("  ✔ " + m); } else { er
     await ana.pagina.waitForSelector(".estudio-itens .estudio-tela canvas", { timeout: 30000 });
     const pagina = await ana.ev(() => ({ nav: [...document.querySelectorAll(".webc-nav [data-ir]")].map((b) => b.dataset.ir).join(), titulo: document.querySelector(".estudio-itens .webc-painel-titulo").textContent,
       bolhas: [...document.querySelectorAll(".estudio-itens .webc-bolha")].map((b) => b.id).join(), formas: document.querySelectorAll(".estudio-formas [data-forma]").length }));
-    ok(pagina.nav === "loja,sala,criar,perfil" && pagina.titulo === "CRIAR" && pagina.formas === 8 && /estudio-salvar/.test(pagina.bolhas) && /estudio-publicar/.test(pagina.bolhas),
+    ok(pagina.nav === "loja,sala,criar,perfil,ia" && pagina.titulo === "CRIAR" && pagina.formas === 8 && /estudio-salvar/.test(pagina.bolhas) && /estudio-publicar/.test(pagina.bolhas),
       "a página CRIAR (no alto do site): o estúdio com as 8 formas, as partes, a cena e as bolinhas (meus itens, novo, importar, testar, salvar, exportar, publicar)");
 
     // ── montar: um cabo (cilindro), uma lanterna, um lançador e faíscas ──

@@ -67,12 +67,11 @@ const portaLivre = () => new Promise((ok) => { const s = net.createServer(); s.l
       await window.Companhia.importarPacote(new Map([["Boneco do dono.vrm", new Blob([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))])]]));
     }, bonecoVRM0().toString("base64"));
     await dono.pagina.waitForFunction(() => window.Companhia.pronto && window.Companhia.palco.modelo && window.Companhia.lojaDisponivel, null, { timeout: 60000 });
-    await dono.pagina.click('.lnux-menubar > button:text-is("Personagem")');
-    await dono.pagina.click('.lnux-menu button:has(.rotulo:text-is("Loja: personagens, mapas e animações..."))');
+    await dono.ev(() => { window.Companhia.abrirLoja(); }); // (a loja saiu do menu do chat bot: ela fica no site)
     await dono.pagina.waitForSelector(".loja .loja-vazio:not([hidden])");
     ok(await dono.ev(() => /Ainda não há .+ na loja/.test(document.querySelector(".loja-vazio").textContent) && !document.querySelector(".loja-dono").hidden &&
       document.querySelector(".loja-dono input").checked && /quem tem conta/.test(document.querySelector(".loja-dono").textContent)),
-      "a loja abre pelo menu Personagem; vazia, e o dono vê onde fica a pasta e se quem tem conta publica");
+      "a loja abre; vazia, e o dono vê onde fica a pasta e se quem tem conta publica");
     await configurarEmail(dono, smtp.porta); // para a visita criar a conta dela (o código chega no SMTP de mentira)
 
     // ── publicar pela tela: a prévia e a miniatura ──

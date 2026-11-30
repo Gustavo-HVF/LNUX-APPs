@@ -63,6 +63,7 @@ import urllib.request
 import uuid
 import zipfile
 import base64
+import gzip
 import struct
 import tempfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -1517,6 +1518,26 @@ def host_valido(host: str, extras: tuple = ()) -> bool:
     return bool(re.fullmatch(r"\d{1,3}(\.\d{1,3}){3}", nome))
 
 
+# Os arquivos de texto dos apps (JS, CSS, HTML...) vão comprimidos em gzip: o WEBC tem ~2,5 MB de JS e CSS, que
+# viram ~0,6 MB. A versão comprimida fica guardada na memória (pelo caminho e pela data do arquivo).
+COMPRIMIVEIS = {".js", ".mjs", ".css", ".html", ".htm", ".json", ".svg", ".md", ".txt", ".xml", ".wasm"}
+_gzip_guardados: dict = {}
+_gzip_trava = threading.Lock()
+
+
+def comprimido(caminho: Path, marca: tuple) -> bytes:
+    with _gzip_trava:
+        g = _gzip_guardados.get(caminho)
+        if g and g[0] == marca:
+            return g[1]
+    corpo = gzip.compress(caminho.read_bytes(), compresslevel=6, mtime=0)
+    with _gzip_trava:
+        if len(_gzip_guardados) > 400:
+            _gzip_guardados.clear()
+        _gzip_guardados[caminho] = (marca, corpo)
+    return corpo
+
+
 class Manipulador(BaseHTTPRequestHandler):
     server_version = "LNUX-APPs/" + VERSAO
     protocol_version = "HTTP/1.1"
@@ -1753,7 +1774,31 @@ class Manipulador(BaseHTTPRequestHandler):
         if not real.is_file():
             return self.erro(404, "Não encontrado.")
         tipo = TIPOS.get(real.suffix.lower()) or mimetypes.guess_type(real.name)[0] or "application/octet-stream"
-        self.enviar_arquivo(real, tipo)
+        # validação: o navegador guarda o arquivo e só pergunta se mudou (304, sem mandar de novo)
+        st = real.stat()
+        etag = f'W/"{st.st_mtime_ns:x}-{st.st_size:x}"'
+        if etag in [x.strip() for x in self.headers.get("If-None-Match", "").split(",")]:
+            self.send_response(304)
+            self.send_header("ETag", etag)
+            self.send_header("Cache-Control", "no-cache")
+            self.end_headers()
+            return
+        if (real.suffix.lower() in COMPRIMIVEIS and st.st_size > 1024 and not self.headers.get("Range")
+                and "gzip" in self.headers.get("Accept-Encoding", "")):
+            corpo = comprimido(real, (st.st_mtime_ns, st.st_size))
+            self.send_response(200)
+            self.send_header("Content-Type", tipo)
+            self.send_header("Content-Encoding", "gzip")
+            self.send_header("Content-Length", str(len(corpo)))
+            self.send_header("Cache-Control", "no-cache")
+            self.send_header("ETag", etag)
+            self.send_header("Vary", "Accept-Encoding")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.end_headers()
+            if self.command != "HEAD":
+                self.wfile.write(corpo)
+            return
+        self.enviar_arquivo(real, tipo, cabecalhos={"ETag": etag})
 
     # ── API da ponte
 

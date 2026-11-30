@@ -150,8 +150,8 @@ const ok = (c, m) => { if (c) { passos++; console.log("  ✔ " + m); } else { er
       return v;
     });
     ok(boca > 0.99, "a expressão \"aa\" mexe a forma vrc.v_aa do rosto (a boca fala)");
-    ok(JSON.stringify([...c.pecas].sort()) === JSON.stringify(["Cabelo", "Corpo", "Roupa"]) && c.mats.Corpo.textura && c.mats.Roupa.textura && c.mats.Cabelo.textura && c.mats.Corpo.mtoon &&
-      c.mats.Cabelo.corte === 0.4 && c.mats.Cabelo.doisLados && !c.mats.Corpo.doisLados, "materiais em MToon, com textura; o do cabelo recortado e de dois lados, como no .mat; cada material é uma peça (Roupas)");
+    ok(JSON.stringify([...c.pecas].sort()) === JSON.stringify(["Body", "Hair"]) && c.mats.Corpo.textura && c.mats.Roupa.textura && c.mats.Cabelo.textura && c.mats.Corpo.mtoon &&
+      c.mats.Cabelo.corte === 0.4 && c.mats.Cabelo.doisLados && !c.mats.Corpo.doisLados, "materiais em MToon, com textura; o do cabelo recortado e de dois lados, como no .mat; cada objeto é uma peça (Body, Hair: Editor de personagem)");
     ok(c.molas >= 2 && c.olhar, `o cabelo balança (${c.molas} juntas) e os olhos seguem a pessoa`);
     await pagina.click('button:text-is("Corpo")');
     await esperar(1200);

@@ -119,7 +119,10 @@
       onclick: (e) => buscaDePessoas(e.currentTarget) }, C.iconeWebc("busca"));
     return el("header", { class: "webc-topo" },
       el("button", { type: "button", class: "webc-logo", "aria-label": "WEBC — início", title: "Início", onclick: () => ir("inicio") }, C.logoWebc(46)),
-      el("nav", { class: "webc-nav", "aria-label": "Páginas" }, ["loja", "sala", "criar", "perfil"].map((p) => el("button", { type: "button", "data-ir": p, onclick: () => ir(p) }, { loja: "Loja", sala: "Sala", criar: "Criar", perfil: "Perfil" }[p]))),
+      el("nav", { class: "webc-nav", "aria-label": "Páginas" }, ...["loja", "sala", "criar", "perfil"].map((p) => el("button", { type: "button", "data-ir": p, onclick: () => ir(p) }, { loja: "Loja", sala: "Sala", criar: "Criar", perfil: "Perfil" }[p])),
+        // a IA em destaque: a estrela e uma bolinha (verde: ligada)
+        el("button", { type: "button", class: "webc-nav-ia", "data-ir": "ia", title: "IA", onclick: () => ir("ia") }, C.iconeIA ? C.iconeIA(18) : null, "IA", el("span", { class: "webc-ia-ponto", "aria-hidden": "true" })),
+        el("span", { class: "webc-nav-marca", "aria-hidden": "true" })),
       el("div", { class: "webc-acoes" }, buscar, tema, el("span", { class: "webc-separador", "aria-hidden": "true" }), idioma, eu));
   }
   function desenharEu() {
@@ -131,7 +134,18 @@
     const curto = estado.raiz.querySelector(".webc-idioma-curto");
     if (curto) curto.textContent = C.IDIOMAS[C.idioma].curto;
     for (const n of estado.raiz.querySelectorAll(".webc-nav [data-ir]")) n.classList.toggle("ativa", n.dataset.ir === estado.pagina);
+    moverMarca();
   }
+  /** A marca do alto desliza até a página aberta (a pílula embaixo de LOJA, SALA...). */
+  function moverMarca() {
+    const marca = estado.raiz && estado.raiz.querySelector(".webc-nav-marca"), ativo = estado.raiz && estado.raiz.querySelector(".webc-nav [data-ir].ativa");
+    if (!marca) return;
+    if (!ativo || !ativo.offsetWidth) { marca.classList.remove("visivel"); return; }
+    marca.style.width = ativo.offsetWidth + "px";
+    marca.style.transform = `translateX(${ativo.offsetLeft}px)`;
+    marca.classList.add("visivel");
+  }
+  window.addEventListener("resize", () => moverMarca());
   /** Um menu pequeno embaixo de um botão: itens = [{rotulo, acao, marcado, perigo}] ou "-". */
   function menuPequeno(botao, itens, classe = "") {
     const velho = document.querySelector(".webc-menu");
@@ -239,6 +253,8 @@
     // a Conversão (js/conversao.js): avatares e mapas de outros programas → .vrm e .glb, com a prévia; opcoes {tipo}
     conversao: async (pag, op) => { await C.prepararVRM(); return C.abrirConversao(pag, estado.ctx.conversao, { tipo: op.tipo || "", arquivos: op.arquivos || [] }); },
     // o Editor de personagem (js/editor-personagem.js): trocar e alterar o avatar (roupa, cabelo, olhos...); opcoes {id}
+    // a IA (js/pagina-ia.js): ver e ligar a IA (o Gemini, o ChatGPT...)
+    ia: (pag) => C.abrirPaginaIA(pag, { ...estado.ctx.ia, conversar: estado.ctx.conversar }),
     editor: async (pag, op) => { await C.prepararVRM(); return C.abrirEditorPersonagem(pag, estado.ctx.editor, { id: op.id || "" }); },
     criar: async (pag, op) => { await C.prepararVRM(); return C.abrirEstudioItens(pag, { id: op.id || "", ajustar: !!op.ajustar, mochila: estado.ctx && estado.ctx.mochila ? estado.ctx.mochila() : null }); },
   };
@@ -275,6 +291,21 @@
     requestAnimationFrame(() => requestAnimationFrame(() => pag.classList.remove("webc-entra")));
   }
 
+  /** A faixa da IA no início: se há uma IA ligada (e qual) ou o convite para ligar o Gemini. */
+  function faixaIA() {
+    const texto = el("span", { class: "webc-ia-texto" }, el("b", {}, "IA"), el("span", { class: "webc-ia-sub" }, t("Conecte o Gemini (grátis) ou outra IA: ela conversa com a sua personagem e ajuda na conversão.")));
+    const acao = el("span", { class: "webc-ia-acao" }, t("Conectar"));
+    const b = el("button", { type: "button", class: "webc-ia-faixa", "data-ir": "ia", onclick: () => ir("ia") }, C.iconeIA ? C.iconeIA(46) : null, texto, acao);
+    if (estado.ctx && estado.ctx.ia) estado.ctx.ia.estado().then((e) => {
+      b.classList.toggle("ligada", e.ligado);
+      if (e.ligado) { texto.lastChild.textContent = t("{nome} conectada{modelo}: conversa com a sua personagem e ajuda na conversão.", { nome: e.nome, modelo: e.modelo ? " · " + e.modelo : "" }); acao.textContent = t("Ver"); }
+      marcarIA(e.ligado);
+    }).catch(() => {});
+    return b;
+  }
+  /** A bolinha da IA no alto: verde com uma IA ligada. */
+  function marcarIA(ligada) { if (estado.raiz) estado.raiz.classList.toggle("ia-ligada", !!ligada); }
+
   /** O início: os três cartões grandes, os quadrados menores (chat bot, novidades e widgets) e os widgets da pessoa. */
   function paginaInicio(pag) {
     const cartao = (id, titulo, sub) => el("button", { type: "button", class: "webc-cartao", "data-ir": id, onclick: () => ir(id) },
@@ -289,6 +320,7 @@
         cartao("loja", "LOJA", "Personagens, mapas e animações"),
         cartao("sala", "SALA", "Entre numa sala ou crie a sua"),
         cartao("perfil", "PERFIL", "Sua foto, bio, salvos e amigos")),
+      faixaIA(),
       el("div", { class: "webc-quadrados" },
         ctx && ctx.conversar ? quadrado("chatbot", "Chat bot", "Converse com a personagem", () => ctx.conversar()) : null,
         quadrado("criar", "Criar", "Estúdio de itens: lanternas, armas de bolha, varinhas...", () => ir("criar")),
@@ -304,6 +336,7 @@
 
   /** O que mudou no WEBC (os mais novos primeiro). */
   const MUDANCAS = [
+    "Reorganização: o chat bot ficou só com a personagem (andar, cenário, salas e loja são do jogo), a IA ganhou a página IA (conecte o Gemini grátis em dois passos) e destaque no alto e no início, o site carrega mais rápido (arquivos comprimidos e guardados no navegador) e tudo entra com animações. Conserto: trocar de personagem dentro de uma sala não volta mais para o cenário da primeira sala.",
     "Novo Editor de personagem (no início do site e em Personagem): troque de avatar e escolha a roupa, o cabelo, os olhos e os acessórios que ele traz, com a prévia 3D. As peças que o autor deixou desligadas no Unity começam escondidas, e os avatares convertidos ficam mais leves (um pedaço por material).",
     "Nova página Conversão no início do site: avatares e mapas de outros programas com a prévia 3D, a resolução e o formato das texturas (JPG, PNG, KTX2), baixar ou usar. A ajuda da IA (Gemini) sugere ossos e texturas quando o arquivo não diz.",
     "Avatares do Unity: escolha os ossos à mão quando o esqueleto não é reconhecido, os shaders (Poiyomi, lilToon, Standard...) viram sombra, borda, contorno e metal, os materiais vêm como a cena do Unity põe e as outras peles viram variações. E a opacidade do menu, o céu do cenário que não muda com o tema e a sala vazia que fecha sozinha.",
@@ -509,6 +542,7 @@
    * conversar() (vai para o chat bot)}.
    */
   C.webc = {
+    marcarIA,
     montar(ctx) {
       if (estado.raiz) return;
       estado.ctx = ctx;

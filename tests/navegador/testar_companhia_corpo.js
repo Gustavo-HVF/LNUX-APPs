@@ -214,7 +214,7 @@ async function baixar(url, destino) {
     await pagina.screenshot({ path: path.join(PASTA, "companhia-corpo-1.png") });
 
     // ── cenário e andar ──
-    await menu("Movimento", "Cenário (mapa)...");
+    await ev(() => { window.Companhia.estudio.painelCenario(); }); // (o chat bot não tem mais o cenário no menu: o painel é aberto direto)
     await pagina.waitForSelector('.painel-estudio:has-text("Cenário")');
     await pagina.click('.painel-estudio button:text-is("Abrir cenário...")');
     await escolherArquivo(mundoVrc);
@@ -351,9 +351,9 @@ async function baixar(url, destino) {
     await pagina.reload();
     await pagina.waitForFunction(() => window.Companhia && window.Companhia.atual && window.Companhia.palco.modelo && window.Companhia.pronto, null, { timeout: 60000 });
     await esperar(500);
-    const depois = await ev(async () => { const p = window.Companhia.palco; return { ajuste: p.ajuste, mapa: p.mundo.info && p.mundo.info.principal, movimentos: (await C.movimentos.lista()).length, y: p.raiz.position.y }; });
-    ok(depois.ajuste.bracos === 20 && depois.ajuste.escala.pernas === 1.25 && depois.ajuste.ossos.leftUpperArm[2] === 30 && depois.mapa === "mundo.glb" && depois.movimentos === 1 && Math.abs(depois.y - 1) < 0.05,
-      `ao abrir de novo: o ajuste do esqueleto, o cenário e os movimentos continuam (${JSON.stringify({ bracos: depois.ajuste.bracos, mapa: depois.mapa, movimentos: depois.movimentos })})`);
+    const depois = await ev(async () => { const p = window.Companhia.palco; return { ajuste: p.ajuste, mapa: p.mundo.mapa ? p.mundo.info && p.mundo.info.principal : null, movimentos: (await C.movimentos.lista()).length, y: p.raiz.position.y }; });
+    ok(depois.ajuste.bracos === 20 && depois.ajuste.escala.pernas === 1.25 && depois.ajuste.ossos.leftUpperArm[2] === 30 && !depois.mapa && depois.movimentos === 1,
+      `ao abrir de novo: o ajuste do esqueleto e os movimentos continuam; o cenário não volta (o chat bot não tem cenário) (${JSON.stringify({ bracos: depois.ajuste.bracos, mapa: depois.mapa, movimentos: depois.movimentos })})`);
     await menu("Personagem", "Exportar personagem (ZIP)...");
     await pagina.waitForSelector(".lnux-dialogo");
     const [baixado] = await Promise.all([pagina.waitForEvent("download"), pagina.click('.lnux-dialogo footer button:text-is("Baixar pelo navegador")')]);

@@ -83,7 +83,7 @@ function cenarioDaIk() {
     await pagina.waitForFunction(() => window.Companhia.atual && window.Companhia.palco.modelo && window.Companhia.pronto, null, { timeout: 90000 });
     await pagina.waitForFunction(() => !window.Companhia.palco.gestos.length, null, { timeout: 30000 });
     await ev(() => window.Companhia.palco.definirEmocao("neutra"));
-    await menu("Movimento", "Cenário (mapa)...");
+    await ev(() => { window.Companhia.estudio.painelCenario(); }); // (o chat bot não tem mais o cenário no menu: o painel é aberto direto)
     await pagina.waitForSelector('.painel-estudio:has-text("Cenário")');
     await pagina.click('.painel-estudio button:text-is("Abrir cenário...")');
     await escolherArquivo(mapa);

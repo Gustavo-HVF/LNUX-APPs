@@ -11,8 +11,18 @@ responde num chat (com uma IA na nuvem, uma IA local ou o motor local, sem IA), 
 **reage com o rosto e o corpo** ao que diz, **sente os toques** (cafuné, cutucar, puxar a orelha, cócegas) e
 **lembra** de você, porque as conversas ficam guardadas no próprio aparelho.
 
-Nas personagens VRoid há ainda o menu **Movimento**: **captura de movimento** pela câmera (rosto, olhos, tronco,
-braços, mãos, dedos e pernas), **pacotes de movimento** (`.vrma`, `.fbx`, `.bvh`), **cenários** para andar
+**O chat bot e o jogo são separados.** O **chat bot** (o quadrado *Chat bot* no início, ou o modo conversa) é só a
+personagem: conversa, voz, memória, toques, expressões, roupas e o menu **Movimento** (captura e pacotes de
+movimento, esqueleto). **Andar pelos cenários, voar, as salas, a loja e os itens são do jogo** (o site): no chat bot
+eles não aparecem, e um mapa solto no palco vai para a página Conversão (de onde segue para as salas).
+
+A **IA** tem a página dela no site (**IA**, no alto, com a estrela e uma bolinha verde quando há uma ligada, e a faixa
+da IA no início): o **Gemini vem primeiro** (a chave é grátis): *1. Pegue a chave* (o link abre a página de chaves),
+*2. Cole a chave*, **Conectar e testar** — a chave é guardada, o Gemini vira a IA da conversa e uma pergunta curtinha
+confere que funciona. Também ChatGPT, Claude, Groq, OpenRouter, Ollama (no aparelho) e os outros. No chat bot, o
+selo da IA no alto da conversa é um botão que abre a mesma página, e sem IA aparece o aviso **Conecte uma IA**.
+
+No jogo, as personagens VRoid têm ainda **cenários** para andar
 (W A S D, Espaço pula), com **luz e sombras realistas** (dá para desligar; hora do dia, exposição e tom), as **luzes do mapa** acesas de verdade, a **luz calculada por raios** (ray tracing), um **conversor de mapas** para `.glb`
 (inclusive `.blend`, do Blender) e **ajuste do esqueleto**. Avatares do **Unity / VRChat** (`.unitypackage`,
 `.fbx`) são convertidos para `.vrm` ao importar. Personagens do **Blender** (`.blend`, sozinho ou num ZIP com as texturas) também viram `.vrm`, sem
@@ -53,8 +63,11 @@ pisca na tela).
   cartão (e ele fica guardado; dá para trocar no menu da conta, *Trocar o meu nome*). Quem chega por um link de sala
   (`#sala=`) e já tem o nome guardado entra direto; os outros passam pela tela de entrar.
 
-- **Início**: três cartões grandes — **Loja**, **Sala** e **Perfil** — e, embaixo, quadrados menores: **Chat bot**
-  (conversar com a personagem), **Novidades** e **Widgets**. No alto, sempre: o logo (volta ao início), as páginas, a
+- **Início**: três cartões grandes — **Loja**, **Sala** e **Perfil** —, a **faixa da IA** e, embaixo, quadrados
+  menores: **Chat bot** (conversar com a personagem), **Criar**, **Editor**, **Conversão**, **Novidades** e **Widgets**.
+  Tudo entra com **animação**: os cartões e os quadrados surgem um depois do outro, o título de cada página entra
+  deslizando, a marca do alto desliza até a página aberta e os painéis da Conversão, do Editor e da IA trocam
+  deslizando (com "menos movimento" no aparelho ou nas Opções, nada se mexe). No alto, sempre: o logo (volta ao início), as páginas, a
   **paleta** (os temas), o **idioma** e a conta (o nome e a foto; um clique abre o menu com *Meu perfil*, *Sair da
   conta* e *Conversar com a personagem*).
 - **Widgets**: a pessoa escolhe o que fica no seu início — relógio, salas abertas, novos na loja, amigos, meus salvos
@@ -612,6 +625,9 @@ lado da personagem, para ver o resultado enquanto você mexe.
 
 ### Cenário e andar
 
+(No jogo: dentro de uma sala o cenário é o da sala; trocar de personagem lá dentro mantém o cenário — antes, voltava o
+último cenário aberto, o da primeira sala. O chat bot não tem cenário.)
+
 *Movimento › Cenário (mapa)* abre um modelo 3D como lugar: **`.blend`** (Blender), **`.glb` / `.gltf`** (com Draco
 e Meshopt), **`.fbx`**, **`.obj`**, **`.dae`**, **`.stl`**, **`.ply`**, **`.3ds`**, **`.3mf`**, **`.usdz`**, um **ZIP** com
 o modelo e as texturas, ou um **`.unitypackage`** (o WEBC abre o pacote e lista os modelos de dentro). Tudo
@@ -801,6 +817,9 @@ como a "surpresa" padrão.
 
 ## IA: provedores e economia de tokens
 
+O jeito rápido: a página **IA** (no alto do site, ou *IA › Conectar uma IA* e o selo da IA no chat bot), descrita no
+começo. *IA › Provedores e chaves* tem tudo (o modelo, o endereço, listar modelos, testar):
+
 | Provedor | Como |
 |---|---|
 | **ChatGPT (OpenAI)**, **Claude (Anthropic)**, **Gemini (Google)** | chave da API de cada um |
@@ -967,6 +986,7 @@ js/unity-textura.js as texturas guardadas pelo Unity (Texture2D .asset: RGBA, RG
 js/ktx2.js         texturas KTX2 (Basis Universal): abrir cenários com elas e regravar um .glb com elas
 js/conversao.js    a página Conversão do site: a prévia 3D, converter avatar e mapa (as opções), baixar e usar
 js/editor-personagem.js  o Editor de personagem: trocar de avatar e escolher as peças (roupa, cabelo, olhos...)
+js/pagina-ia.js    a página IA: a IA ligada e conectar uma (o Gemini primeiro: a chave, conectar e testar)
 js/ajuda-ia.js     a ajuda da IA no conversor (Gemini ou a IA configurada): ossos e texturas quando o arquivo não diz
 js/colisao.js      o que segura a pessoa no cenário, e as plantas que dobram com o vento e com quem passa
 js/fisica.js       os objetos com física do mapa: cair, rolar, ser empurrado, pegar (E), jogar, e o mesmo para todos na sala
@@ -1020,6 +1040,7 @@ python3 tests/testar_navegador.py companhia_corpo   # menu Movimento
 python3 tests/testar_navegador.py companhia_mapas   # conversor de mapas (.blend e outros → .glb)
 python3 tests/testar_navegador.py companhia_sala    # salas: duas pessoas (dois navegadores) na mesma sala
 python3 tests/testar_navegador.py companhia_avatar  # avatares do Unity (.unitypackage, .fbx) → .vrm
+python3 tests/testar_navegador.py companhia_reorganizacao  # o chat bot sem o jogo, a página IA e o cenário da sala ao trocar de personagem
 python3 tests/testar_navegador.py companhia_editor     # o Editor de personagem: peças por parte, as desligadas pelo autor, salvar e restaurar
 python3 tests/testar_navegador.py companhia_conversao  # a página Conversão: mapa e avatar, opções de textura, baixar e usar
 python3 tests/testar_navegador.py companhia_avatar_extras  # avatares: ossos à mão, materiais pela cena, shaders (pacote e biblioteca), peles como variações; opacidade do menu

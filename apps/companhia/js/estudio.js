@@ -535,15 +535,15 @@
     }
 
     // ── para a tela ─────────────────────────────────────────────────
-    /** Quando uma personagem VRoid abre: o cenário e os movimentos de andar que estavam em uso voltam. */
+    /**
+     * Quando uma personagem VRoid abre: os movimentos de andar em uso voltam. O cenário fica como está: numa sala,
+     * é o da sala (antes, trocar de personagem dentro de uma sala reabria o último cenário guardado — o da primeira
+     * sala); fora dela, o chat bot não tem cenário.
+     */
     async function aoAbrirPersonagem() {
       fechar();
       if (!ehVRM()) return;
-      const p = palco(), id = pref("mapa", "");
-      try {
-        if (id && !(p.mundo.info && p.mundo.info.id === id)) await abrirMapaGuardado(id, { avisar: false });
-        await aplicarAndar();
-      } catch (e) { console.warn("cenário", e); }
+      try { await aplicarAndar(); } catch (e) { console.warn("andar", e); }
     }
     const itensDoMenu = () => [
       { rotulo: "Captura de movimento (câmera)...", acao: painelCaptura, ativo: ehVRM },

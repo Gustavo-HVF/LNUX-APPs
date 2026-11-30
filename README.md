@@ -44,6 +44,10 @@ O servidor mostra o endereço (`http://127.0.0.1:8095/#token=...`). O `#token=` 
 e tira da barra de endereço. Sem a chave (ou com `--sem-ponte`), os apps abrem do mesmo jeito, só sem acesso
 às pastas e ao ffmpeg.
 
+O servidor manda os arquivos dos apps (JS, CSS, HTML...) **comprimidos em gzip** e com **ETag**: o navegador guarda e,
+nas próximas visitas, só pergunta se mudou. No WEBC, a primeira visita baixa ~0,9 MB em vez de ~2,6 MB, e as
+seguintes, ~10 KB.
+
 Para o ffmpeg (exportar MP4, MP3, GIF pela ponte e abrir formatos que o navegador não conhece): no Termux,
 `pkg install ffmpeg`; no Debian/Ubuntu, `sudo apt install ffmpeg`.
 
