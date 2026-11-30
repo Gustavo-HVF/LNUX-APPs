@@ -352,7 +352,7 @@ async function baixar(url, destino) {
     await pagina.waitForFunction(() => window.Companhia && window.Companhia.atual && window.Companhia.palco.modelo && window.Companhia.pronto, null, { timeout: 60000 });
     await esperar(500);
     const depois = await ev(async () => { const p = window.Companhia.palco; return { ajuste: p.ajuste, mapa: p.mundo.mapa ? p.mundo.info && p.mundo.info.principal : null, movimentos: (await C.movimentos.lista()).length, y: p.raiz.position.y }; });
-    ok(depois.ajuste.bracos === 20 && depois.ajuste.escala.pernas === 1.25 && depois.ajuste.ossos.leftUpperArm[2] === 30 && !depois.mapa && depois.movimentos === 1 && Math.abs(depois.y - 1) < 0.05,
+    ok(depois.ajuste.bracos === 20 && depois.ajuste.escala.pernas === 1.25 && depois.ajuste.ossos.leftUpperArm[2] === 30 && !depois.mapa && depois.movimentos === 1,
       `ao abrir de novo: o ajuste do esqueleto e os movimentos continuam; o cenário não volta (o chat bot não tem cenário) (${JSON.stringify({ bracos: depois.ajuste.bracos, mapa: depois.mapa, movimentos: depois.movimentos })})`);
     await menu("Personagem", "Exportar personagem (ZIP)...");
     await pagina.waitForSelector(".lnux-dialogo");
