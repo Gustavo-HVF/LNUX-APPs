@@ -601,7 +601,7 @@
         if (!files.length) return;
         arquivos = C.pacoteDaPasta(files);
       } else {
-        const [a] = await LNUX.arquivos.abrir({ titulo: "Importar personagem (ZIP, .vrm ou .model3.json)", aceitar: LNUX.ponte.disponivel ? ".zip,.vrm,.json" : ".zip,.vrm" });
+        const [a] = await LNUX.arquivos.abrir({ titulo: "Importar personagem (ZIP, .7z, .vrm ou .model3.json)", aceitar: LNUX.ponte.disponivel ? ".zip,.7z,.vrm,.json" : ".zip,.7z,.vrm" });
         if (!a) return;
         if (/\.json$/i.test(a.nome)) {
           if (a.origem !== "ponte") throw new Error("Pelo navegador, escolha o ZIP ou use Importar pasta.");
@@ -775,11 +775,11 @@
       return arqs.length > 0;
     },
     async guardarTexturas(p) {
-      const arqs = await LNUX.arquivos.abrir({ titulo: C.t("Texturas (um ZIP de roupa do VRoid ou imagens)"), aceitar: ".zip,image/*", multiplos: true });
+      const arqs = await LNUX.arquivos.abrir({ titulo: C.t("Texturas (um ZIP de roupa do VRoid ou imagens)"), aceitar: ".zip,.7z,image/*", multiplos: true });
       if (!arqs.length) return false;
       const mapa = new Map();
       for (const a of arqs) {
-        if (/\.zip$/i.test(a.nome)) for (const [c, b] of await C.pacoteDoZip(await a.blob())) mapa.set(c, b);
+        if (C.ehPacote(a.nome)) for (const [c, b] of await C.pacoteDoZip(await a.blob())) mapa.set(c, b);
         else mapa.set("Imagens/" + a.nome, await a.blob());
       }
       const novas = C.variacoesDoPacote(mapa);
@@ -859,7 +859,7 @@
       if (/\.vrm$/i.test(a.nome)) return { saida: new Map([[a.nome, blob]]), r: null };
       let arquivos;
       if (/\.unitypackage$/i.test(a.nome)) arquivos = await C.lerUnityPackage(blob);
-      else if (/\.zip$/i.test(a.nome)) {
+      else if (C.ehPacote(a.nome)) {
         const z = await C.pacoteDoZip(blob), nomes = [...z.keys()];
         const vrm = nomes.find((n) => /\.vrm$/i.test(n));
         if (vrm) return { saida: new Map([[vrm.split("/").pop(), z.get(vrm)]]), r: null };
@@ -897,13 +897,13 @@
         el("button", { type: "button", class: "lnux-botao pequeno", onclick: async () => { await C.shaders.apagar(s.guid || "nome:" + s.nome); desenhar(); } }, C.t("Tirar")))) : [el("p", { class: "fraco", style: { margin: 0 } }, C.t("Nenhum shader carregado ainda."))]));
     };
     const carregar = async () => {
-      const arqs = await LNUX.arquivos.abrir({ titulo: C.t("Shaders do Unity (.shader ou .unitypackage)"), aceitar: ".shader,.unitypackage,.zip", multiplos: true });
+      const arqs = await LNUX.arquivos.abrir({ titulo: C.t("Shaders do Unity (.shader ou .unitypackage)"), aceitar: ".shader,.unitypackage,.zip,.7z", multiplos: true });
       if (!arqs.length) return;
       const mapa = new Map();
       for (const a of arqs) {
         const b = await a.blob();
         if (/\.unitypackage$/i.test(a.nome)) { const p = await C.lerUnityPackage(b); for (const [n, x] of p) mapa.set(n, x); mapa.guids = new Map([...(mapa.guids || []), ...p.guids]); mapa.metas = new Map([...(mapa.metas || []), ...p.metas]); }
-        else if (/\.zip$/i.test(a.nome)) { for (const [n, x] of await C.pacoteDoZip(b)) mapa.set(n, x); }
+        else if (C.ehPacote(a.nome)) { for (const [n, x] of await C.pacoteDoZip(b)) mapa.set(n, x); }
         else mapa.set(a.nome, b);
       }
       const r = await C.shaders.carregar(mapa);
@@ -1083,7 +1083,7 @@
   }
   LNUX.soltarArquivos(palcoArea, async (arqs) => {
     const noPalco3D = !!(atual && atual.tipo === "vrm");
-    let a = arqs.find((x) => /\.(zip|vrm)$/i.test(x.nome));
+    let a = arqs.find((x) => /\.(zip|7z|vrm)$/i.test(x.nome));
     const outros = arqs.filter((x) => /\.(vrma|bvh|unitypackage|vrcw)$/i.test(x.nome) || C.conversor.MODELO.test(x.nome));
     // um pacote do Unity: se tem cara de avatar (ou não há personagem 3D aberta para ele ser cenário), vira personagem
     const pacote = !a && arqs.find((x) => /\.unitypackage$/i.test(x.nome));
@@ -1214,7 +1214,7 @@
     },
     async arquivoDoAparelho(tipo) {
       if (tipo === "personagem") {
-        const [a] = await LNUX.arquivos.abrir({ titulo: "Personagem para publicar (.vrm ou ZIP com o .vrm)", aceitar: ".vrm,.zip" });
+        const [a] = await LNUX.arquivos.abrir({ titulo: "Personagem para publicar (.vrm, ou ZIP ou .7z com o .vrm)", aceitar: ".vrm,.zip,.7z" });
         if (!a) return null;
         const r = await pacoteDoArquivo(a.nome, await a.blob());
         if (r.converter) throw new Error(C.t("Converta o avatar primeiro na página Conversão (o .vrm que sai de lá é o que vai para a loja)."));
