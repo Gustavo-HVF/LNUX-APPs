@@ -1240,7 +1240,7 @@
     "A do arquivo": ["The file's own", "ファイルのもの"],
     "Vestir e converter": ["Dress and convert", "着せて変換"],
     "Nenhuma personagem .vrm: importe ou converta um avatar primeiro": ["No .vrm character: import or convert an avatar first", ".vrm のキャラクターがいません：先にアバターを読み込むか変換してください"],
-    "Roupa ou acessório (.fbx, .glb, ZIP ou .unitypackage)": ["Clothing or accessory (.fbx, .glb, ZIP or .unitypackage)", "服やアクセサリー（.fbx、.glb、ZIP、.unitypackage）"],
+    "Roupa ou acessório (.fbx, .glb, ZIP, .7z ou .unitypackage)": ["Clothing or accessory (.fbx, .glb, ZIP, .7z or .unitypackage)", "服やアクセサリー（.fbx、.glb、ZIP、.7z、.unitypackage）"],
     "Roupa ou acessório": ["Clothing or accessory", "服やアクセサリー"],
     "Textura (as cores que vieram junto)": ["Texture (the colors that came with it)", "テクスチャ（一緒に入っていた色）"],
     "Balanço": ["Sway", "揺れ"],
@@ -1266,5 +1266,10 @@
     "Coxa esquerda": ["Left thigh", "左もも"],
     "Coxa direita": ["Right thigh", "右もも"],
     "Novo: converter roupa, na página Conversão. Vista uma roupa ou um acessório (.fbx, .glb, ZIP ou .unitypackage, como os do VRChat e do Booth) na sua personagem: com os ossos do corpo, cada parte acompanha o osso dela; um acessório (rabo, orelhas, asas) é preso no osso certo, no tamanho dela, e os ossos que ele traz ganham balanço. Escolha a cor que veio junto, ajuste o tamanho, a altura e a frente vendo a prévia, e baixe o .vrm ou vista (vira uma versão dela).": ["New: convert clothing, on the Conversion page. Put clothing or an accessory (.fbx, .glb, ZIP or .unitypackage, like VRChat and Booth ones) on your character: with body bones, each part follows its bone; an accessory (tail, ears, wings) is attached to the right bone at her size, and its own bones sway. Pick the color that came with it, adjust size, height and forward with the preview, then download the .vrm or put it on (it becomes a version of her).", "新機能：変換ページの「服を変換」。服やアクセサリー（.fbx、.glb、ZIP、.unitypackage。VRChat や Booth のもの）をキャラクターに着せられます。体のボーン付きなら各部分がボーンに合わせて動き、アクセサリー（しっぽ、耳、羽）は正しいボーンにキャラクターの大きさで付き、専用ボーンは揺れます。付属の色を選び、プレビューを見ながら大きさ・高さ・前後を調整して、.vrm をダウンロードするか着せます（キャラクターのバージョンになります）。"],
+    // o .7z (js/sete-z.js)
+    "Esse arquivo não é um .7z.": ["That file is not a .7z.", "そのファイルは .7z ではありません。"],
+    "Avatar para converter (.unitypackage, .fbx, .glb, .blend, .vrm, ZIP ou .7z)": ["Avatar to convert (.unitypackage, .fbx, .glb, .blend, .vrm, ZIP or .7z)", "変換するアバター（.unitypackage、.fbx、.glb、.blend、.vrm、ZIP、.7z）"],
+    "Mapa para converter (.unitypackage, .blend, .fbx, .obj, .glb, ZIP, .7z...)": ["Map to convert (.unitypackage, .blend, .fbx, .obj, .glb, ZIP, .7z...)", "変換するマップ（.unitypackage、.blend、.fbx、.obj、.glb、ZIP、.7z...）"],
+    "Mapas, personagens e roupas também em .7z (7-Zip): o WEBC abre o .7z no próprio navegador — LZMA2 (o padrão), LZMA, sem compressão, Deflate, os arquivos \"sólidos\" e o cabeçalho comprimido — em todo lugar que aceita ZIP.": ["Maps, characters and clothing in .7z (7-Zip) too: WEBC opens .7z right in the browser — LZMA2 (the default), LZMA, uncompressed, Deflate, \"solid\" archives and compressed headers — everywhere ZIP is accepted.", "マップ・キャラクター・服を .7z（7-Zip）でも：WEBC はブラウザー内で .7z を開きます。LZMA2（既定）、LZMA、無圧縮、Deflate、ソリッド形式、圧縮ヘッダーに対応し、ZIP が使えるところならどこでも使えます。"],
   });
 })();

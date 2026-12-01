@@ -1008,7 +1008,7 @@
           throw e;
         }
         if (/\.unity$/i.test(nome) && arquivos.size === 1) { const e = new Error("Uma cena do Unity (.unity) só diz onde cada peça fica; os modelos estão em outros arquivos. Exporte a cena em glTF/GLB (UnityGLTF) e abra o .glb aqui."); e.explicacao = true; throw e; }
-        if (/\.zip$/i.test(nome)) for (const [c, b] of await LNUX.Zip.ler(blob)) saida.set(c, b);
+        if (/\.(zip|7z)$/i.test(nome)) for (const [c, b] of await C.pacoteDoZip(blob)) saida.set(c, b);
         else if (/\.unitypackage$/i.test(nome)) {
           // a ficha (.meta) e os guids de cada arquivo vão junto: a cena (.unity), os prefabs e os materiais (.mat) usam
           const pacote = await C.lerUnityPackage(blob);

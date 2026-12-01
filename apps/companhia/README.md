@@ -507,6 +507,16 @@ Os outros lugares não convertem mais: *Importar ZIP ou .vrm*, soltar um arquivo
 que já está pronto (`.vrm`, ZIP do VRoid/Live2D, `.glb`) e mandam o resto para a Conversão, já com o arquivo. Na loja,
 publica-se o `.vrm` ou o `.glb` que saiu de lá.
 
+### Arquivos .7z
+
+Em todo lugar que aceita **ZIP** — importar uma personagem, a Conversão (avatar, mapa e roupa), abrir um cenário, os
+movimentos, os shaders, as texturas de roupa e publicar na loja — também entra **`.7z`** (7-Zip). O `.7z` é aberto no
+próprio navegador (`js/sete-z.js`, sem nada de fora): **LZMA2** (o padrão do 7-Zip) e LZMA, sem compressão, Deflate,
+os filtros BCJ (x86) e Delta, os arquivos "sólidos" (vários arquivos num bloco só) e o cabeçalho comprimido. Não
+abrem: com **senha**, PPMd, BZip2 e BCJ2 (o WEBC diz qual método é e quais arquivos ficaram de fora; refaça o `.7z`
+com o LZMA2 ou use um ZIP). O tipo é reconhecido pelo começo do arquivo, não pelo nome. Uma personagem Live2D que veio
+em `.7z` é guardada em ZIP.
+
 ### Converter roupa
 
 O terceiro botão da Conversão, **converter roupa**, veste uma roupa ou um acessório numa personagem `.vrm` (as
@@ -1006,6 +1016,7 @@ js/unity-textura.js as texturas guardadas pelo Unity (Texture2D .asset: RGBA, RG
 js/ktx2.js         texturas KTX2 (Basis Universal): abrir cenários com elas e regravar um .glb com elas
 js/conversao.js    a página Conversão do site: a prévia 3D, converter avatar e mapa (as opções), baixar e usar
 js/editor-personagem.js  o Editor de personagem: trocar de avatar e escolher as peças (roupa, cabelo, olhos...)
+js/sete-z.js       ler .7z (7-Zip) no navegador: LZMA2, LZMA, Copy, Deflate, BCJ, Delta, cabeçalho comprimido
 js/conversor-roupa.js  o conversor de roupas: vestir uma roupa ou um acessório num .vrm (ossos ligados, balanço)
 js/pagina-ia.js    a página IA: a IA ligada e conectar uma (o Gemini primeiro: a chave, conectar e testar)
 js/ajuda-ia.js     a ajuda da IA no conversor (Gemini ou a IA configurada): ossos e texturas quando o arquivo não diz
@@ -1061,6 +1072,7 @@ python3 tests/testar_navegador.py companhia_corpo   # menu Movimento
 python3 tests/testar_navegador.py companhia_mapas   # conversor de mapas (.blend e outros → .glb)
 python3 tests/testar_navegador.py companhia_sala    # salas: duas pessoas (dois navegadores) na mesma sala
 python3 tests/testar_navegador.py companhia_avatar  # avatares do Unity (.unitypackage, .fbx) → .vrm
+python3 tests/testar_navegador.py companhia_7z         # o .7z: o leitor e a personagem, o mapa e a roupa em .7z
 python3 tests/testar_navegador.py companhia_roupa      # o conversor de roupas: um rabo (acessório, com balanço) e uma camisa (ossos do corpo)
 python3 tests/testar_navegador.py companhia_reorganizacao  # o chat bot sem o jogo, a página IA e o cenário da sala ao trocar de personagem
 python3 tests/testar_navegador.py companhia_editor     # o Editor de personagem: peças por parte, as desligadas pelo autor, salvar e restaurar

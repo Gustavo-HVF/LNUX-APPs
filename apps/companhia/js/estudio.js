@@ -180,7 +180,7 @@
     }
     function parar() { tocandoId = null; if (ehVRM()) palco().pararMovimento(0.35); if (aberto && aberto.atualizar) aberto.atualizar(); }
     async function importarMovimentos() {
-      const arqs = await LNUX.arquivos.abrir({ titulo: "Importar movimentos (.vrma, .fbx, .bvh, .glb ou um ZIP com vários)", aceitar: ".vrma,.fbx,.bvh,.glb,.gltf,.zip", multiplos: true });
+      const arqs = await LNUX.arquivos.abrir({ titulo: "Importar movimentos (.vrma, .fbx, .bvh, .glb ou um ZIP com vários)", aceitar: ".vrma,.fbx,.bvh,.glb,.gltf,.zip,.7z", multiplos: true });
       if (!arqs.length) return null;
       const mapa = new Map();
       for (const a of arqs) mapa.set(a.nome, await a.blob());
@@ -314,7 +314,7 @@
       if (!arqs.length) return null;
       const entrada = new Map();
       for (const a of arqs) entrada.set(a.nome, await a.blob());
-      return { entrada, nome: LNUX.nomeSemExtensao((arqs.find((a) => C.conversor.MODELO.test(a.nome) || /\.(zip|unitypackage)$/i.test(a.nome)) || arqs[0]).nome) };
+      return { entrada, nome: LNUX.nomeSemExtensao((arqs.find((a) => C.conversor.MODELO.test(a.nome) || /\.(zip|7z|unitypackage)$/i.test(a.nome)) || arqs[0]).nome) };
     }
     /**
      * Qualquer formato aceito → .glb. Abre ZIP e .unitypackage, explica o que não abre (.vrcw), pergunta qual modelo é o
@@ -369,7 +369,7 @@
     async function importarMapa() {
       if (!exigirVRM()) return;
       // abre o cenário pronto (.glb/.gltf ou um ZIP com ele); os outros formatos vão para a página Conversão
-      const arqs = await LNUX.arquivos.abrir({ titulo: "Abrir cenário (.glb, .gltf ou ZIP com eles)", aceitar: ".glb,.gltf,.bin,.png,.jpg,.jpeg,.webp,.zip", multiplos: true });
+      const arqs = await LNUX.arquivos.abrir({ titulo: "Abrir cenário (.glb, .gltf ou ZIP com eles)", aceitar: ".glb,.gltf,.bin,.png,.jpg,.jpeg,.webp,.zip,.7z", multiplos: true });
       if (!arqs.length) return;
       const precisa = arqs.some((a) => C.conversor.MODELO.test(a.nome) && !/\.(glb|gltf)$/i.test(a.nome) || /\.unitypackage$/i.test(a.nome));
       if (precisa && ctx.abrirConversao) { LNUX.aviso(C.t("Esse formato é convertido na página Conversão: abrindo com o arquivo."), "ok", 6000); ctx.abrirConversao("mapa", arqs); return; }
