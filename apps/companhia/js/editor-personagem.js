@@ -86,7 +86,7 @@
       for (const [n, blob] of Object.entries(texturas)) { const a = texturaveis.get(n); if (a) await C.trocarTexturaEm(a, blob).catch(() => {}); }
       // os efeitos de shader guardados (js/efeitos.js) e os shaders da biblioteca (para escolher)
       shaders = { ...(roupa.shaders || {}) };
-      if (C.efeitos) C.efeitos.aplicarTodos(cena(), texturaveis, shaders);
+      if (C.efeitos) { await C.efeitos.preparar(shaders); C.efeitos.aplicarTodos(cena(), texturaveis, shaders); }
       biblioteca = C.shaders ? await C.shaders.lista() : [];
       mudou = false;
       principal(lista || (await ctx.listar()));
@@ -150,20 +150,38 @@
         return sel;
       };
       // o shader: os efeitos (desenho, látex, cristal...) e os shaders carregados na biblioteca
-      const nomeEfeito = (id) => t((C.efeitos.LISTA.find(([v]) => v === id) || [, id])[1]);
+      const nomeEfeito = (id) => {
+        if (String(id).startsWith("unity:")) { const k = id.slice(6).split("|")[0], b = biblioteca.find((x) => C.shaderUnity.chaveDe(x) === k); return t("{nome} (o código)", { nome: b ? C.shaders.nomeCurto(b.nome) : t("shader") }); }
+        return t((C.efeitos.LISTA.find(([v]) => v === id) || [, id])[1]);
+      };
       const opcoesShader = () => [...C.efeitos.LISTA.map(([v, n]) => [v, t(n)]),
-        ...biblioteca.map((b, i) => [`lib:${i}`, t("Da biblioteca: {nome} ({efeito})", { nome: C.shaders.nomeCurto(b.nome), efeito: nomeEfeito(C.efeitos.efeitoDaBiblioteca(b)) || t("não reconhecido") })])];
-      const escolherShader = (nome, valor) => {
+        ...biblioteca.flatMap((b, i) => [[`lib:${i}`, t("Da biblioteca: {nome} ({efeito})", { nome: C.shaders.nomeCurto(b.nome), efeito: nomeEfeito(C.efeitos.efeitoDaBiblioteca(b)) || t("não reconhecido") })],
+          ...(b.codigo && C.shaderUnity ? [[`unity:${C.shaderUnity.chaveDe(b)}|${C.efeitos.efeitoDaBiblioteca(b)}`, t("Da biblioteca: {nome} — rodar o código do shader", { nome: C.shaders.nomeCurto(b.nome) })]] : [])])];
+      /** Rodar o código: traduz, confere na placa de vídeo e, se não der, fica o efeito parecido (avisando por quê). */
+      async function idQueRoda(valor) {
+        const [chave, reserva] = valor.slice(6).split("|");
+        await C.shaderUnity.preparar([valor]);
+        const tr = C.shaderUnity.cache.get(chave);
+        let erro = !tr ? t("o shader não tem o código guardado") : !tr.ok ? tr.erro : "";
+        if (!erro) { const m = C.shaderUnity.criarMaterial(tr, null); erro = C.shaderUnity.validar(m, previa.render); m.dispose(); }
+        if (!erro) return valor;
+        C.shaderUnity.cache.set(chave, { ok: false, erro });
+        LNUX.aviso(t("O código desse shader não roda no navegador ({erro}). Ficou o efeito parecido: {efeito}.", { erro: String(erro).slice(0, 140), efeito: nomeEfeito(reserva) || t("o do arquivo") }), "alerta", 10000);
+        return reserva || "";
+      }
+      const escolherShader = async (nome, valor) => {
         const alvo = texturaveis.get(nome);
-        if (!alvo || !C.efeitos) return;
-        const id = valor.startsWith("lib:") ? C.efeitos.efeitoDaBiblioteca(biblioteca[+valor.slice(4)]) : valor;
+        if (!alvo || !C.efeitos) return "";
+        let id = valor.startsWith("lib:") ? C.efeitos.efeitoDaBiblioteca(biblioteca[+valor.slice(4)]) : valor;
+        if (id.startsWith("unity:")) id = await idQueRoda(id);
         C.efeitos.aplicar(cena(), alvo, id);
         if (id) shaders[nome] = id; else delete shaders[nome];
         marcar();
+        return id;
       };
       const seletorShader = (nome, rotulo) => {
         const sel = el("select", { class: "lnux-selecao editor-shader", "data-alvo": nome, "aria-label": t("Shader de {p}", { p: rotulo }) }, opcoesShader().map(([v, n]) => el("option", { value: v, selected: v === (shaders[nome] || "") }, n)));
-        sel.addEventListener("change", () => { try { escolherShader(nome, sel.value); } catch (e) { LNUX.erro(e); } });
+        sel.addEventListener("change", () => { escolherShader(nome, sel.value).then((id) => { if (id !== sel.value && !sel.value.startsWith("lib:")) sel.value = id; }).catch(LNUX.erro); });
         return sel;
       };
       const linhas = lista.map((pc) => {
@@ -185,7 +203,7 @@
       // o mesmo shader em todas as peças desta parte
       const nomesDaParte = lista.flatMap((pc) => (pc.malhas ? [...new Set(pc.materiais.map((m) => C.nomePeca(m.name)).filter(Boolean))] : [pc.nome]));
       const emTodas = el("select", { class: "lnux-selecao", id: "editor-shader-todas", "aria-label": t("Shader em todas as peças") }, el("option", { value: "-" }, t("Shader em todas as peças...")), ...opcoesShader().map(([v, n]) => el("option", { value: v }, n)));
-      emTodas.addEventListener("change", () => { if (emTodas.value === "-") return; for (const n of nomesDaParte) escolherShader(n, emTodas.value); painel(cat); });
+      emTodas.addEventListener("change", async () => { if (emTodas.value === "-") return; try { for (const n of nomesDaParte) await escolherShader(n, emTodas.value); } catch (e) { LNUX.erro(e); } painel(cat); });
       lado.replaceChildren(el("div", { class: "conversao-painel", "data-categoria": cat },
         el("header", { class: "conversao-painel-topo" }, svg(cat), el("h2", {}, t(NOMES[cat])),
           el("button", { type: "button", class: "conversao-fechar", "aria-label": t("Fechar"), title: t("Fechar"), onclick: () => ctx.listar().then(principal) }, svg("fechar"))),

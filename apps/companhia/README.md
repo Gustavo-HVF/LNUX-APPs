@@ -126,7 +126,8 @@ Com a personagem, a tela é só o jogo (`js/jogo.js`):
   acenar, piscadinha e pensativa. Um clique ou a **tecla do número** liga a expressão (a mesma de novo desliga; depois
   de uns segundos ela volta ao normal sozinha), e os outros na sala veem. Os desenhos são próprios (SVG, sem emoji).
 - **No canto**, o **bate-papo** (abre e fecha a conversa da sala por cima do jogo; um número mostra as mensagens novas;
-  Enter abre, Esc fecha) e o **vídeo numa tela**.
+  Enter abre, Esc fecha), o **vídeo numa tela** e o **menu de ações** (tecla **B**): o anel com as animações do VRChat
+  convertidas — sentar, deitar, se abaixar, emotes (veja "Animações do VRChat e o menu de ações").
 - **Câmeras** (a tecla **F** troca, ou *Opções › Câmera*):
   - **Terceira pessoa**: atrás da personagem, com a distância, a altura e o lado da câmera ajustáveis.
   - **No ombro**: a câmera ao lado do ombro (a tecla **Q** liga e troca o lado), com quanto afastar e a distância.
@@ -474,7 +475,9 @@ a vitrine; as miniaturas de personagens tiradas antes disso são refeitas uma ve
     Poiyomi), **desenho com contorno** (a linha em volta), **realista**, **sem luz**, **látex** (brilhante, com reflexo e
     verniz), **cristal** (transparente, com refração e arco-íris), **fantasma** (transparente, desbotado, com a borda
     acesa), **olhos que brilham** (pulsam e mudam de cor) e **neon** — e os **shaders da biblioteca** (*Da biblioteca:
-    Crystal Shader (Cristal)*): cada um aplica o efeito dele. **Shader em todas as peças** põe o mesmo na parte toda;
+    Crystal Shader (Cristal)*): cada um aplica o efeito dele. Os da biblioteca com o código guardado têm também
+    **rodar o código do shader** (*Da biblioteca: Crystal Shader — rodar o código do shader*): o código do shader é
+    traduzido para o navegador e a peça usa o próprio shader (veja *O código dos shaders* abaixo). **Shader em todas as peças** põe o mesmo na parte toda;
     *Biblioteca de shaders...* carrega mais. A prévia muda na hora; **Salvar** guarda na personagem, e quem está na
     sala vê o mesmo. *O do arquivo* volta o material de antes.
 - **Item de roupa do VRoid Studio (`.vroidcustomitem`):** não é uma personagem. Ele guarda ajustes das roupas que
@@ -607,14 +610,30 @@ movimento, andar e salas. Se o pacote já traz um `.vrm`, é ele que entra.
   olhos: `_MatCapTex` do lilToon, `_Matcap` do Poiyomi...), que vai para o matcap do MToon.
   A biblioteca (*Conversão › converter avatar › Biblioteca de shaders... › Carregar shaders...*, ou no Editor de
   personagem) aceita o `.shader`, o `.unitypackage` e os compactados (ZIP, `.7z`, `.rar`) — também um dentro do outro,
-  como vêm das lojas (o `.unitypackage` dentro do ZIP ou do `.rar`). Só o nome e as propriedades são lidos; o código não
-  roda no navegador. Os shaders ficam guardados no aparelho para os próximos avatares e aparecem no **Editor de
-  personagem**, para aplicar em qualquer peça. O resumo diz quais shaders foram traduzidos.
+  como vêm das lojas (o `.unitypackage` dentro do ZIP ou do `.rar`). O nome e as propriedades dizem o efeito; o código
+  (até 400 KB, com os `#include` do próprio pacote) também é guardado, para rodar no Editor. Os shaders ficam guardados
+  no aparelho para os próximos avatares e aparecem no **Editor de personagem**, para aplicar em qualquer peça. O resumo
+  diz quais shaders foram traduzidos.
+- **O código dos shaders** (*rodar o código do shader*, no Editor de personagem): o WEBC traduz o HLSL/CG do Unity
+  para o GLSL do navegador e imita as peças do Unity (as matrizes, `_Time`, a câmera, a luz, a luz ambiente, o reflexo
+  do ambiente `unity_SpecCube0`, a iluminação Standard — GGX, Fresnel, GI — e o **AudioLink**, com uma música de
+  mentira que pulsa sozinha). Roda os **surface shaders** (`#pragma surface`, como os do Amplify Shader Editor, com a
+  luz própria `LightingXxx`) e os de **vértice e fragmento** (Shader Forge e os feitos à mão: a primeira passada que
+  desenha), em personagens com ossos e formas do rosto. As manias do HLSL que o GLSL não aceita são resolvidas: as
+  matrizes escritas por linha, `mul`, `lerp`/`frac`/`fmod`..., o `%` com números quebrados, o vetor maior cortado
+  sozinho (`float3 c = tex2D(...)`), o número virando vetor, `float` como `bool` (`if (_Botao)`, `a ? b : c`),
+  `switch` e `for` com `float`, `#if` com nomes não definidos, `struct` nos parâmetros, as texturas do Unity que não
+  existem aqui (a profundidade e o GrabPass viram cores neutras). Antes de usar, o shader é **compilado de verdade** na
+  placa de vídeo; se não der, a peça fica com o **efeito parecido** e um aviso diz por quê. Testado com Crystal Shader,
+  Ghost Shader, Instant Latex e Audiowave Eyes. **Não rodam**: os gigantes de muitos arquivos e variantes (lilToon,
+  Poiyomi: a passada de verdade fica em outro shader, grande demais para guardar — eles já viram desenho pelo MToon),
+  geometry shader e tessellation (o navegador não tem) e o GrabPass de verdade (o que está atrás da peça).
 - **Escolher os ossos**: quando o esqueleto não é reconhecido (ossos de nomes que não dizem nada, sem a ficha de
   pessoa do Unity), abre a janela *Escolher os ossos*: para cada parte do corpo (quadril, coluna, cabeça, braços,
   pernas...; os obrigatórios com \*), um osso do arquivo, numa lista em árvore. O botão *Escolher os ossos...* do
   resumo também abre a janela para corrigir um reconhecimento errado.
-- **Não vêm**: os efeitos que dependem do código do shader (glitter, dissolve, AudioLink, a rampa), os materiais
+- **Não vêm na conversão**: os efeitos que dependem do código do shader (glitter, dissolve, AudioLink, a rampa: no
+  Editor, *rodar o código do shader* usa o próprio shader), os materiais
   guardados em binário pelo Unity (só os de texto, o padrão), as físicas do
   VRChat (PhysBones, que ficam no prefab, não no modelo), as animações, os menus e as peças ligadas ou desligadas
   pelo prefab.
@@ -666,6 +685,8 @@ lado da personagem, para ver o resultado enquanto você mexe.
 | **`.fbx`** | animações do [Mixamo](https://www.mixamo.com) e de outros programas, com ou sem a malha junto |
 | **`.bvh`** | captura de movimento |
 | **`.glb` / `.gltf`** | modelos com animação: cada animação do arquivo vira um movimento |
+| **`.anim`** | animações "Humanoid" do Unity, como as do VRChat (sentar, deitar, se abaixar, emotes) — veja abaixo |
+| **`.unitypackage`** | pacotes de animação do VRChat: as `.anim` de dentro, com os nomes, ícones e a ordem do menu do pacote |
 | **`.zip`** | um pacote com vários desses |
 
 - Cada movimento serve para **qualquer personagem** VRoid (e para todas as roupas dela): ele é guardado como
@@ -677,7 +698,42 @@ lado da personagem, para ver o resultado enquanto você mexe.
 - **Repetir**, **velocidade** e **parar**; a emoção e a boca continuam funcionando por cima do movimento.
 - **No cenário:** em ⋯ dá para usar um movimento ao **ficar parada, andar, correr ou pular**. Os nomes `idle`,
   `walk`, `run` e `jump` já são ligados sozinhos ao importar.
-- Não abre: `.vmd` (MikuMikuDance) e `.anim` do Unity (que guarda "músculos" do Unity, não ossos).
+- Não abre: `.vmd` (MikuMikuDance).
+
+### Animações do VRChat e o menu de ações
+
+As animações do VRChat são `.anim` do Unity em modo **Humanoid**: não guardam ossos, guardam **"músculos"** (95
+números de −1 a 1, como "Left Arm Down-Up" ou "Spine Front-Back") e o **corpo inteiro** (`RootT`: onde fica o centro
+de massa, em alturas do quadril; `RootQ`: para onde o tronco aponta). É o `RootT` que faz a personagem **descer**
+(se abaixar, sentar no chão) e o `RootQ` que **deita** o tronco. O conversor (`js/animacao-unity.js`) faz a conta do
+Unity em cada quadro:
+
+1. cada músculo vira um ângulo (os limites de cada músculo, em graus);
+2. os três ângulos de cada osso (torção, frente-trás, lado) viram a rotação dele num esqueleto de referência em pé
+   em T (a torção do braço e da perna é dividida com o osso de baixo, como no Unity);
+3. o tronco gira até o `RootQ` e o quadril vai para onde o centro de massa cai no `RootT`;
+4. o quanto cada osso girou desde a pose em T vira um movimento comum do WEBC (serve em qualquer personagem).
+
+Também valem as opções do clip no Unity: **Mirror** (a mesma animação para o outro lado: "Lay Side Left" é a
+"Right" espelhada), **Loop Time**, o deslocamento de altura (**Offset**) e o giro (**Orientation Offset**). As
+tabelas e a conta vêm do [unidot_importer](https://github.com/V-Sekai/unidot_importer) (Apache-2.0) e as poses de
+referência do `SkeletonProfileHumanoid` do Godot (MIT).
+
+Num **`.unitypackage`**, o WEBC lê também o **menu do VRChat** (o *Expression Menu* com os submenus, e a camada
+*Action* do *Animator Controller*): cada botão do menu (parâmetro = valor) leva à transição com a mesma condição, ao
+estado e à animação (direto, ou a primeira de uma *Blend Tree*). Assim as animações chegam com o **nome**, o
+**ícone** e a **ordem** do menu, e ficam de fora as que o menu não usa (as variações para VR, como as `_UP`) e as
+que não mexem no corpo (um `Dummy`).
+
+**O menu de ações** (radial, como o *Action Menu* do VRChat): no jogo, a tecla **B** ou o botão do canto (fora do
+jogo, *Movimento › Menu de ações*). Com vários pacotes, o primeiro anel mostra as **pastas**; dentro, as animações
+com o ícone do pacote (ou um desenho nosso pelo nome: sentar, deitar, dormir, se abaixar, dançar...). **Mais** passa
+de página, **Voltar** volta, **Parar** tira a ação; as setas giram, **1** a **9** escolhem, **Esc** fecha. Uma pose
+fica enquanto durar a ação; **andar tira a ação**, como no VRChat, e os pés não procuram o chão enquanto ela está
+sentada ou deitada. Numa **sala**, os outros veem a ação (vai a pose da animação, sem as suas correções de osso).
+
+Não convertidos: os alvos de IK das mãos e dos pés gravados no clip (o resultado é o dos músculos, que na maioria
+das animações já é o mesmo), as animações comprimidas pelo Unity e os `.anim` binários (só os em texto, o padrão).
 
 ### Cenário e andar
 
@@ -1031,7 +1087,9 @@ js/ik.js           a IK das pernas: os pés se adaptam ao chão do cenário (deg
 js/vrm.js          palco 3D para personagens VRoid (.vrm): a pose em camadas (descanso, movimento, captura, gestos,
                    ajuste do esqueleto), expressões, toques, peças e texturas
 js/captura.js      captura de movimento: câmera → MediaPipe (num Worker) → ossos, dedos, olhos e expressões do VRM
-js/movimentos.js   pacotes de movimento: .vrma, .fbx, .bvh e .glb viram movimentos que servem em qualquer personagem
+js/movimentos.js   pacotes de movimento: .vrma, .fbx, .bvh, .glb, .anim e .unitypackage viram movimentos que servem em qualquer personagem
+js/animacao-unity.js  o conversor das animações Humanoid do Unity/VRChat (músculos → ossos do VRM) e a leitura do menu do VRChat
+js/menu-radial.js  o menu radial de ações (tecla B): as animações convertidas para usar no jogo
 js/gltf.js         o carregador de glTF dos mapas (Draco, Meshopt e o material specular/glossiness das exportações antigas)
 js/mundo.js        cenário (mapas), colisão, andar (W A S D, Espaço), voar (V), onde nascer, câmera em terceira pessoa e controles de toque
 js/luzes.js        as luzes do mapa (do arquivo, as que brilham, pelo nome, as suas), as mais perto acesas e a luz calculada por raios
@@ -1142,7 +1200,8 @@ na hora. Se o aparelho tiver o Blender (ou o módulo `bpy`), ele confere também
 - **`.blend` sem o Blender instalado**: o leitor próprio não aplica modificadores nem lê curvas, textos, instâncias
   de coleção e materiais além do Principled simples (veja "Converter mapas"). `.max`, `.c4d` e `.ma/.mb` não abrem:
   exporte desses programas em `.fbx` ou glTF.
-- **Movimentos `.vmd`** (MikuMikuDance) e **`.anim`** do Unity não abrem; converta para `.vrma`, `.fbx` ou `.bvh`.
+- **Movimentos `.vmd`** (MikuMikuDance) não abrem; converta para `.vrma`, `.fbx` ou `.bvh`. Dos `.anim` do Unity,
+  só os Humanoid em texto (os de objetos, rosto ou parâmetros, os comprimidos e os binários ficam de fora).
 - **Captura de movimento**: é de uma câmera só, então a profundidade (um braço para a frente, as pernas) é
   estimada; mãos muito rápidas ou escondidas somem por instantes; uma pessoa por vez. Não há ainda gravação da
   captura em arquivo nem entrada de rastreadores externos (VMC/OSC).

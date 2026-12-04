@@ -1,7 +1,8 @@
 /*
  * WEBC — os EFEITOS de shader aplicados numa personagem já pronta (no Editor de personagem, peça por peça).
  *
- * Um shader do Unity não roda no navegador; o que dá para fazer é desenhar o mesmo jeito com o que o three.js tem.
+ * Quando o código do shader do Unity não roda (js/shader-unity.js), o que dá para fazer é desenhar o mesmo jeito com o
+ * que o three.js tem; "unity:chave|efeito" roda o código traduzido e, se ele não compilar, fica o efeito.
  * Cada efeito troca o material de um pedaço (as texturas e a cor de antes continuam) e pode ser desfeito:
  *   desenho     sombra em degraus, como os shaders de anime (lilToon, Poiyomi, UTS)
  *   contorno    desenho com a linha preta em volta (o "outline")
@@ -85,6 +86,12 @@
   /** O material novo de um efeito, a partir do de antes. */
   function criar(id, m) {
     const T = window.THREE, b = base(m);
+    // um shader da biblioteca com o código: roda de verdade (js/shader-unity.js); se não der, o efeito parecido
+    if (String(id).startsWith("unity:")) {
+      const [chave, reserva] = id.slice(6).split("|");
+      const real = C.shaderUnity && C.shaderUnity.criar(chave, m);
+      return real || (reserva ? criar(reserva, m) : null);
+    }
     const comum = { map: b.map, color: b.color, alphaTest: b.alphaTest, side: b.side, name: b.name };
     switch (id) {
       case "desenho": case "contorno":
@@ -190,9 +197,11 @@
     });
   }
   /** Aplica a lista guardada ({alvo: efeito}) num modelo. texturaveis: Map nome → alvo. */
+  /** Antes de aplicar: traduz os shaders da biblioteca que forem rodar de verdade. */
+  async function preparar(escolhas) { if (C.shaderUnity) await C.shaderUnity.preparar(Object.values(escolhas || {})); }
   function aplicarTodos(cena, texturaveis, escolhas) {
     for (const [nome, id] of Object.entries(escolhas || {})) { const a = texturaveis && texturaveis.get(nome); if (a && id) aplicar(cena, a, id); }
   }
 
-  C.efeitos = { LISTA, aplicar, voltar, aplicarTodos, efeitoDaBiblioteca };
+  C.efeitos = { LISTA, aplicar, voltar, aplicarTodos, preparar, efeitoDaBiblioteca };
 })();

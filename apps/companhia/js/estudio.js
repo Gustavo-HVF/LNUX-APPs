@@ -2,7 +2,9 @@
  * Companhia — os painéis do menu Movimento, para as personagens VRoid (.vrm):
  *
  *   Captura de movimento   a câmera comanda o rosto, os olhos, o tronco, os braços, as mãos, os dedos e as pernas
- *   Pacotes de movimento   importar e tocar movimentos (.vrma, .fbx, .bvh, .glb, ZIP) e ligar os ossos à mão
+ *   Pacotes de movimento   importar e tocar movimentos (.vrma, .fbx, .bvh, .glb, .anim e .unitypackage do VRChat, ZIP)
+ *                          e ligar os ossos à mão
+ *   Menu de ações          o menu radial (como o do VRChat) com as animações convertidas: sentar, deitar, se abaixar
  *   Cenário                abrir um mapa (.glb, .fbx, .obj, ZIP, .unitypackage) e andar por ele (W A S D, Espaço)
  *   Ajustar esqueleto      braços em descanso, proporções e correção de rotação por osso
  *
@@ -180,7 +182,7 @@
     }
     function parar() { tocandoId = null; if (ehVRM()) palco().pararMovimento(0.35); if (aberto && aberto.atualizar) aberto.atualizar(); }
     async function importarMovimentos() {
-      const arqs = await LNUX.arquivos.abrir({ titulo: "Importar movimentos (.vrma, .fbx, .bvh, .glb ou um ZIP com vários)", aceitar: ".vrma,.fbx,.bvh,.glb,.gltf,.zip,.7z,.rar", multiplos: true });
+      const arqs = await LNUX.arquivos.abrir({ titulo: "Importar movimentos (.vrma, .fbx, .bvh, .glb, .anim, .unitypackage do VRChat ou um ZIP com vários)", aceitar: ".vrma,.fbx,.bvh,.glb,.gltf,.anim,.unitypackage,.zip,.7z,.rar", multiplos: true });
       if (!arqs.length) return null;
       const mapa = new Map();
       for (const a of arqs) mapa.set(a.nome, await a.blob());
@@ -193,9 +195,12 @@
       try { prog.definir(0.3, "Convertendo para o esqueleto do VRM..."); r = await C.movimentos.importar(mapa); } finally { prog.fechar(); }
       // pelo nome (idle, walk, run, jump), os primeiros já ficam como o andar do cenário
       const escolhidos = andar(), usados = [];
-      for (const m of r.novos) { const e = C.movimentos.palpite(m.nome); if (e && !escolhidos[e]) { escolhidos[e] = m.id; usados.push(C.t("\"{nome}\" ao {estado}", { nome: m.nome, estado: C.t(ESTADOS_ANDAR.find((x) => x[0] === e)[1]) })); } }
+      // (as do VRChat não: "Sitting Idle" é sentar, não ficar parado em pé — essas vão para o menu de ações)
+      for (const m of r.novos) { const e = m.tipo !== "anim" && C.movimentos.palpite(m.nome); if (e && !escolhidos[e]) { escolhidos[e] = m.id; usados.push(C.t("\"{nome}\" ao {estado}", { nome: m.nome, estado: C.t(ESTADOS_ANDAR.find((x) => x[0] === e)[1]) })); } }
       if (usados.length) { gravarPref("andar", JSON.stringify(escolhidos)); await aplicarAndar(); }
       if (r.novos.length) LNUX.aviso(C.t(r.novos.length > 1 ? "{n} movimentos importados." : "1 movimento importado.", { n: r.novos.length }) + (usados.length ? " " + C.t("No cenário: {lista}.", { lista: usados.join(C.t(", ")) }) : ""), "ok", 7000);
+      const doUnity = r.novos.filter((m) => m.tipo === "anim").length;
+      if (doUnity) LNUX.aviso(C.t("{n} animações do Unity no menu de ações: aperte B no jogo (ou Movimento › Menu de ações).", { n: doUnity }), "info", 8000);
       if (r.erros.length) LNUX.dialogo({ titulo: "Movimentos que não abriram", corpo: el("div", { class: "ajustes" }, ...r.erros.map((t) => el("p", { style: { margin: 0 } }, t))), largo: true, botoes: [{ rotulo: "Entendi", primario: true, valor: true }] });
       if (aberto && aberto.atualizar) aberto.atualizar();
       return r;
@@ -232,7 +237,7 @@
         const l = await C.movimentos.lista(), escolhidos = andar();
         const info = palco().anim && palco().anim.info;
         if (!(info && info.tipo === "movimento" && palco().anim.tocando)) tocandoId = null;
-        if (!l.length) { lista.replaceChildren(el("p", { class: "fraco", style: { margin: 0 } }, "Nenhum movimento ainda. Importe um pacote: .vrma (VRM Animation), .fbx (Mixamo), .bvh, .glb com animação, ou um ZIP com vários.")); return; }
+        if (!l.length) { lista.replaceChildren(el("p", { class: "fraco", style: { margin: 0 } }, "Nenhum movimento ainda. Importe um pacote: .vrma (VRM Animation), .fbx (Mixamo), .bvh, .glb com animação, as animações do VRChat (.anim ou o .unitypackage delas), ou um ZIP com vários.")); return; }
         const grupos = new Map();
         for (const m of l) { const g = m.pacote || "Avulsos"; if (!grupos.has(g)) grupos.set(g, []); grupos.get(g).push(m); }
         lista.replaceChildren(...[...grupos].flatMap(([g, itens]) => [
@@ -247,7 +252,7 @@
                 { grupo: "No cenário, usar ao" },
                 ...ESTADOS_ANDAR.map(([e, n]) => ({ rotulo: n, marcado: () => andar()[e] === m.id, acao: async () => { const a = andar(); if (a[e] === m.id) delete a[e]; else a[e] = m.id; gravarPref("andar", JSON.stringify(a)); await aplicarAndar(); atualizar(); } })),
                 "-",
-                { rotulo: "Ossos...", acao: () => janelaOssos(m), ativo: () => m.tipo !== "vrma" },
+                { rotulo: "Ossos...", acao: () => janelaOssos(m), ativo: () => m.tipo !== "vrma" && m.tipo !== "anim" },
                 { rotulo: "Renomear...", acao: async () => { const n = await LNUX.perguntar("Renomear movimento", { valor: m.nome }); if (n && n.trim()) { await C.movimentos.renomear(m.id, n.trim()); atualizar(); } } },
                 { rotulo: "Apagar", acao: async () => { if (tocandoId === m.id) parar(); await C.movimentos.apagar(m.id); await aplicarAndar(); atualizar(); } },
               ], r.left, r.bottom + 4, menu);
@@ -550,6 +555,7 @@
       { rotulo: "Câmera ligada", marcado: () => captura.ligada, acao: () => alternarCaptura(), ativo: ehVRM },
       "-",
       { rotulo: "Pacotes de movimento...", acao: painelMovimentos, ativo: ehVRM },
+      { rotulo: "Menu de ações (sentar, deitar, emotes)...", acao: () => C.menuRadial.abrir({ palco: () => (ehVRM() ? palco() : null), aoMudar: () => { if (aberto && aberto.atualizar) aberto.atualizar(); } }), ativo: ehVRM },
       { rotulo: "Parar o movimento", acao: parar, ativo: () => ehVRM() && palco().anim.tocando },
       "-",
       { rotulo: "Andar pelo cenário (W A S D)", marcado: () => ehVRM() && palco().mundo.andando, acao: () => alternarAndar(), ativo: ehVRM },

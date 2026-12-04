@@ -2,7 +2,8 @@
  * WEBC — a tela de quem joga (dentro do jogo, com a personagem):
  *   - no alto, a barra com o logo do WEBC (volta ao site) e o ☰, que abre a janela Opções;
  *   - embaixo, no meio, as expressões da personagem (1 a 9): um clique ou a tecla do número, e os outros veem;
- *   - no canto, o bate-papo (abre e fecha a conversa da sala) e o vídeo numa tela;
+ *   - no canto, o bate-papo (abre e fecha a conversa da sala), o vídeo numa tela e o menu radial de ações (B: sentar,
+ *     deitar, se abaixar, emotes — js/menu-radial.js);
  *   - a janela Opções: Personagem, Sala, Ajuda, Acessibilidade, Gráfico e Controle.
  *
  * C.Jogo(ctx) — ctx: palco() (o palco 3D ou null), emocao(nome), gesto(nome), video(), secoes() → {personagem, sala,
@@ -39,6 +40,7 @@
   const ICONES = {
     menu: '<svg viewBox="0 0 24 24" width="100%" height="100%" aria-hidden="true"><path fill="currentColor" d="M3 5.5h18v2.6H3Zm0 5.2h18v2.6H3Zm0 5.2h18v2.6H3Z"/></svg>',
     chat: '<svg viewBox="0 0 32 32" width="100%" height="100%" aria-hidden="true"><path fill="currentColor" d="M16 4C8.3 4 3 8.8 3 14.6c0 3.4 1.8 6.3 4.8 8.2L6 28.5l6.4-3.6c1.2.3 2.4.4 3.6.4 7.7 0 13-4.8 13-10.7S23.7 4 16 4Z"/></svg>',
+    acoes: '<svg viewBox="0 0 32 32" width="100%" height="100%" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M16 2a14 14 0 1 0 0 28 14 14 0 1 0 0-28Zm0 8.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 1 0 0-11Z"/><path fill="none" stroke="var(--jogo-barra-fundo, #123)" stroke-width="1.6" d="M16 2v8.5M16 21.5V30M2 16h8.5M21.5 16H30"/></svg>',
     video: '<svg viewBox="0 0 32 32" width="100%" height="100%" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M11 3.5l5 5 6-6"/><rect x="3" y="9" width="26" height="17" rx="3.5" fill="currentColor"/><path fill="currentColor" d="M8 26h3l-1.2 3H7.6Zm13 0h3l.4 3h-2.2Z"/></svg>',
     fechar: '<svg viewBox="0 0 24 24" width="100%" height="100%" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" d="M6 6l12 12M18 6 6 18"/></svg>',
     voltar: '<svg viewBox="0 0 24 24" width="100%" height="100%" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" d="M15 5l-7 7 7 7"/></svg>',
@@ -136,7 +138,8 @@
     const contador = el("span", { class: "jogo-nao-lidas", hidden: true, "aria-hidden": "true" });
     const botaoChat = el("button", { type: "button", class: "jogo-canto-botao", id: "jogo-chat", title: "Bate-papo", "aria-label": "Bate-papo", "aria-expanded": "false", onclick: () => alternarChat() }, icone("chat"), contador);
     const botaoVideo = el("button", { type: "button", class: "jogo-canto-botao", id: "botao-video", title: "Vídeo na tela (YouTube, Vimeo, Twitch)", "aria-label": "Vídeo na tela", onclick: () => ctx.video() }, icone("video"));
-    const canto = el("div", { class: "jogo-canto", role: "toolbar", "aria-label": "Bate-papo e vídeo" }, botaoChat, botaoVideo);
+    const botaoAcoes = el("button", { type: "button", class: "jogo-canto-botao", id: "jogo-acoes", title: "Ações: sentar, deitar, se abaixar, emotes (B)", "aria-label": "Menu de ações", "aria-keyshortcuts": "B", onclick: () => ctx.acoes && ctx.acoes() }, icone("acoes"));
+    const canto = el("div", { class: "jogo-canto", role: "toolbar", "aria-label": "Bate-papo, vídeo e ações" }, botaoChat, botaoVideo, botaoAcoes);
     document.getElementById("palco-area").append(canto);
     // o item na mão (js/mochila.js): o nome e as teclas, em cima do canto
     const chipItem = el("button", { type: "button", class: "jogo-item-chip", id: "jogo-item", hidden: true, title: t("Itens"), onclick: () => abrirOpcoes("itens") });
@@ -394,7 +397,7 @@
             tecla("V", "Voar (quem criou a sala)"), tecla("Espaço C", "Subir e descer, voando"), tecla("R", "Cair como boneco de pano (e levantar)")),
           grupo(t("Itens"), tecla("E", "Usar o item (segurando: sem parar)"), tecla("G", "Esconder e mostrar o item")),
           grupo(t("Câmera"), tecla("F", "Trocar a câmera (terceira pessoa, ombro, primeira pessoa)"), tecla("Q", "Câmera no ombro (de novo: troca o lado)")),
-          grupo(t("Personagem"), tecla("1 … 9", "Expressões")),
+          grupo(t("Personagem"), tecla("1 … 9", "Expressões"), tecla("B", "Menu de ações (sentar, deitar, se abaixar, emotes)")),
           grupo(t("Janelas"), tecla("Enter", "Abrir o bate-papo"), tecla("Esc", "Abrir e fechar as Opções")),
         ];
       }
@@ -414,6 +417,7 @@
       const n = /^(Digit|Numpad)([1-9])$/.exec(e.code);
       if (n && !e.shiftKey) { e.preventDefault(); expressar(EXPRESSOES[+n[2] - 1].id); return; }
       if (e.key === "Enter" && raiz.dataset.chat !== "aberto") { e.preventDefault(); alternarChat(true); }
+      if (e.code === "KeyB" && !e.repeat && ctx.acoes) { e.preventDefault(); ctx.acoes(); }
     });
     document.getElementById("texto").addEventListener("keydown", (e) => { if (e.key === "Escape" && raiz.dataset.modo === "jogar") alternarChat(false); });
 

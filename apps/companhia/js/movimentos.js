@@ -7,6 +7,8 @@
  *   .fbx         animações do Mixamo e de outros programas (com ou sem a malha junto)
  *   .bvh         captura de movimento (BVH)
  *   .glb/.gltf   modelos com animação (um movimento por animação do arquivo)
+ *   .anim        animações "Humanoid" do Unity (as do VRChat: sentar, deitar, se abaixar, emotes) — js/animacao-unity.js
+ *   .unitypackage  pacotes do VRChat com animações: lê também o menu radial do pacote (nomes, ícones e ordem)
  *   .zip         um pacote com vários desses
  *
  * Cada movimento vira um AnimationClip no "espaço canônico" do palco 3D (js/vrm.js): rotação de cada osso do VRM
@@ -19,15 +21,16 @@
  * para onde o esqueleto do arquivo olha e se ele descansa em T ou em A. Quando um osso é reconhecido errado, a
  * ligação pode ser corrigida à mão (Movimento › Pacotes de movimento › Ossos...).
  *
- * Tudo fica guardado só neste aparelho (IndexedDB). Não abre: .vmd (MikuMikuDance) e .anim do Unity (que guarda
- * "músculos" do Unity, não ossos).
+ * Os .anim do Unity não têm ossos, têm "músculos": a conversão é a de js/animacao-unity.js.
+ *
+ * Tudo fica guardado só neste aparelho (IndexedDB). Não abre: .vmd (MikuMikuDance).
  */
 (function () {
   "use strict";
   const C = (window.C = window.C || {});
   const LISTA = "companhia:movimentos";
   const chave = (id) => "companhia:mov:" + id;
-  const TIPOS = { vrma: "vrma", fbx: "fbx", bvh: "bvh", glb: "glb", gltf: "glb" };
+  const TIPOS = { vrma: "vrma", fbx: "fbx", bvh: "bvh", glb: "glb", gltf: "glb", anim: "anim" };
   const tipoDe = (nome) => TIPOS[(String(nome).match(/\.([^./\\]+)$/) || [, ""])[1].toLowerCase()] || null;
   const semExt = (n) => String(n).split("/").pop().replace(/\.[^.]+$/, "");
   const PIXEL = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
@@ -107,6 +110,7 @@
   async function abrirArquivo(tipo, blob) {
     const T = window.THREE, V = window.CompanhiaVRM;
     await C.prepararVRM();
+    if (tipo === "anim") return { anim: C.animUnity.lerAnim(await blob.text()) };
     const gerente = new window.THREE.LoadingManager();
     gerente.setURLModifier((url) => (/^(data|blob):/i.test(url) ? url : PIXEL)); // as texturas não interessam aqui
     if (tipo === "vrma" || tipo === "glb") {
@@ -262,6 +266,18 @@
     return new T.AnimationClip(nome, dur, tracks);
   }
 
+  /** O ícone do menu do VRChat (PNG do pacote) reduzido a 96 px, como data URL (fica guardado no registro). */
+  async function iconeDe(blob) {
+    try {
+      const img = await createImageBitmap(blob);
+      const lado = 96, k = Math.min(1, lado / Math.max(img.width, img.height));
+      const cv = document.createElement("canvas");
+      cv.width = Math.max(1, Math.round(img.width * k)); cv.height = Math.max(1, Math.round(img.height * k));
+      cv.getContext("2d").drawImage(img, 0, 0, cv.width, cv.height);
+      return cv.toDataURL("image/png");
+    } catch (e) { return null; }
+  }
+
   // ── Biblioteca (guardada no aparelho) ───────────────────────────────
   const prontos = new Map(); // id → AnimationClip
 
@@ -274,17 +290,43 @@
      */
     async importar(arquivos, pacote = "") {
       const entrada = new Map();
+      const unity = []; // .unitypackage (soltos ou dentro do ZIP): lidos depois, com o menu do VRChat
       for (const [nome, blob] of arquivos) {
-        if (/\.(zip|7z|rar)$/i.test(nome)) { for (const [c, b] of await C.pacoteDoZip(blob)) if (!/(^|\/)(__MACOSX|\.)/.test(c)) entrada.set(c, { blob: b, pacote: pacote || semExt(nome) }); }
+        if (/\.(zip|7z|rar)$/i.test(nome)) {
+          for (const [c, b] of await C.pacoteDoZip(blob)) {
+            if (/(^|\/)(__MACOSX|\.)/.test(c)) continue;
+            if (/\.unitypackage$/i.test(c)) unity.push([c, b, pacote || semExt(nome)]); else entrada.set(c, { blob: b, pacote: pacote || semExt(nome) });
+          }
+        } else if (/\.unitypackage$/i.test(nome)) unity.push([nome, blob, pacote]);
         else entrada.set(nome, { blob, pacote });
       }
-      const novos = [], erros = [];
+      const pulados = [], novos = [], erros = [];
+      for (const [nome, blob, pac] of unity) {
+        try {
+          const r = await C.movimentos.animacoesDoPacote(await C.lerUnityPackage(blob));
+          for (const a of r.animacoes) entrada.set(a.caminho, { blob: a.blob, pacote: pac || semExt(nome), menu: a.menu });
+          pulados.push(...r.pulados);
+          if (!r.animacoes.length) erros.push(C.t("\"{nome}\" não tem animações Humanoid (.anim).", { nome: semExt(nome) }));
+        } catch (e) { erros.push(`${semExt(nome)}: ${e.message}`); }
+      }
       const l = await C.movimentos.lista();
-      for (const [caminho, { blob, pacote: pac }] of entrada) {
+      for (const [caminho, { blob, pacote: pac, menu }] of entrada) {
         const tipo = tipoDe(caminho);
-        if (!tipo) { if (/\.(vmd|anim)$/i.test(caminho)) erros.push(`${caminho.split("/").pop()}: esse formato não abre aqui (.vmd é do MikuMikuDance; .anim é do Unity). Converta para .vrma, .fbx ou .bvh.`); continue; }
+        if (!tipo) { if (/\.vmd$/i.test(caminho)) erros.push(`${caminho.split("/").pop()}: esse formato não abre aqui (.vmd é do MikuMikuDance). Converta para .vrma, .fbx ou .bvh.`); continue; }
         try {
           const aberto = await abrirArquivo(tipo, blob);
+          if (aberto.anim) {
+            // animação do Unity: um movimento por arquivo, com o nome e o ícone do menu do VRChat (quando o pacote tem)
+            const id = LNUX.id("mv");
+            const clip = C.animUnity.clip(aberto.anim, menu && menu.rotulo || semExt(caminho));
+            const reg = { id, nome: clip.name, pacote: pac || "", tipo, indice: 0, duracao: +clip.duration.toFixed(2), criado: Date.now(), mapa: null,
+              arquivo: semExt(caminho), repetir: clip.userData.repetir || clip.userData.pose, menu: menu ? { pagina: menu.pagina, ordem: menu.ordem, icone: menu.icone || null } : null };
+            prontos.set(id, clip);
+            await LNUX.guardado.gravar(chave(id), { blob, tipo, indice: 0 });
+            l.push(reg);
+            novos.push(reg);
+            continue;
+          }
           let partes = aberto.vrma ? aberto.vrma.map((a, i) => ({ i, dur: a.duration })) : aberto.clips.map((c, i) => ({ i, dur: c.duration, nomeClip: c.name }));
           // os .fbx do Mixamo trazem junto uma "animação" de um quadro só (a pose em T): não é um movimento
           if (tipo === "fbx" && partes.some((x) => x.dur > 0.2)) partes = partes.filter((x) => x.dur > 0.2);
@@ -302,13 +344,14 @@
         } catch (e) { erros.push(`${caminho.split("/").pop()}: ${e.message}`); }
       }
       await LNUX.guardado.gravar(LISTA, l);
-      return { novos, erros };
+      return { novos, erros, pulados };
     },
     /** O primeiro movimento de um arquivo, sem guardar nada (para a prévia da loja). */
     async clipDoArquivo(blob, nome) {
       const tipo = tipoDe(nome);
       if (!tipo) throw new Error("Esse arquivo não é um movimento (.vrma, .fbx, .bvh ou .glb).");
       const aberto = await abrirArquivo(tipo, blob);
+      if (aberto.anim) return C.animUnity.clip(aberto.anim, semExt(nome));
       if (aberto.vrma) return clipDoVRMA(aberto.vrma[0], semExt(nome));
       let clips = aberto.clips;
       if (tipo === "fbx" && clips.some((c) => c.duration > 0.2)) clips = clips.filter((c) => c.duration > 0.2);
@@ -320,7 +363,7 @@
       const reg = (await C.movimentos.lista()).find((x) => x.id === id), dados = await LNUX.guardado.ler(chave(id));
       if (!reg || !dados) throw new Error("Esse movimento não está mais guardado.");
       const aberto = await abrirArquivo(dados.tipo, dados.blob);
-      const clip = aberto.vrma ? clipDoVRMA(aberto.vrma[dados.indice || 0], reg.nome)
+      const clip = aberto.anim ? C.animUnity.clip(aberto.anim, reg.nome) : aberto.vrma ? clipDoVRMA(aberto.vrma[dados.indice || 0], reg.nome)
         : retargetar(aberto.raiz, aberto.clips[dados.indice || 0], reg.mapa || C.mapearOssos(listarOssos(aberto.raiz)), reg.nome);
       prontos.set(id, clip);
       return clip;
@@ -330,7 +373,7 @@
     async arquivo(id) { const d = await LNUX.guardado.ler(chave(id)); return d ? { blob: d.blob, tipo: d.tipo } : null; },
     async ossos(id) {
       const reg = (await C.movimentos.lista()).find((x) => x.id === id), dados = await LNUX.guardado.ler(chave(id));
-      if (!reg || !dados || dados.tipo === "vrma") return null;
+      if (!reg || !dados || dados.tipo === "vrma" || dados.tipo === "anim") return null;
       const aberto = await abrirArquivo(dados.tipo, dados.blob);
       if (!aberto.raiz) return null;
       const lista = listarOssos(aberto.raiz).map((o) => o.nome);
@@ -351,6 +394,34 @@
         if (pronto) prontos.set(id, pronto);
         throw e;
       }
+    },
+    /**
+     * As animações Humanoid de um .unitypackage aberto (Map caminho → Blob, de C.lerUnityPackage), na ordem do menu
+     * do VRChat quando o pacote traz um (Expression Menu + camada Action). Com menu, entram só as que o menu usa (as
+     * outras costumam ser variações para VR, como as "_UP"); os ícones viram imagens guardadas junto.
+     * Devolve {animacoes: [{caminho, blob, menu: {rotulo, icone, pagina, ordem} | null}], pulados: [nome]}.
+     */
+    async animacoesDoPacote(arquivos) {
+      const anims = [...arquivos.keys()].filter((c) => /\.anim$/i.test(c));
+      let porAnim = new Map();
+      try { porAnim = (await C.animUnity.lerMenus(arquivos)).porAnim; } catch (e) { console.warn("menu do VRChat não lido", e); }
+      const usados = porAnim.size ? anims.filter((c) => porAnim.has(c)).sort((a, b) => porAnim.get(a).ordem - porAnim.get(b).ordem) : anims;
+      const animacoes = [], pulados = [];
+      for (const c of usados) {
+        const blob = arquivos.get(c), texto = await blob.text();
+        // sem músculos (um "Dummy", uma animação de objeto ou de rosto): não é um movimento
+        if (!/classID: 95/.test(texto) || !/attribute: (Root[TQ]\.|.*(Down-Up|Front-Back|Stretch|Stretched|Left-Right|In-Out))/.test(texto)) { pulados.push(semExt(c)); continue; }
+        const m = porAnim.get(c);
+        let icone = null;
+        if (m && m.icone && arquivos.get(m.icone)) icone = await iconeDe(arquivos.get(m.icone));
+        animacoes.push({ caminho: c, blob, menu: m ? { rotulo: m.rotulo, icone, pagina: m.pagina, ordem: m.ordem } : null });
+      }
+      return { animacoes, pulados };
+    },
+    /** Um .unitypackage aberto que só tem animações (nenhum modelo nem cena): vai para Movimentos. */
+    pacoteSoDeAnimacoes(arquivos) {
+      const nomes = [...arquivos.keys()];
+      return nomes.some((c) => /\.anim$/i.test(c)) && !nomes.some((c) => /\.(fbx|glb|gltf|obj|blend|unity|prefab|vrm)$/i.test(c));
     },
     async renomear(id, nome) { const l = await C.movimentos.lista(), reg = l.find((x) => x.id === id); if (reg) { reg.nome = nome; await LNUX.guardado.gravar(LISTA, l); } },
     async apagar(ids) {
