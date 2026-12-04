@@ -637,6 +637,22 @@
         e.qd = [arred(qd.x / a), arred(qd.y / a), arred(qd.z / a)];
         return e;
       }
+      // um movimento tocando (uma ação do menu radial: sentar, deitar, se abaixar...; ou um dos pacotes): vai a pose
+      // da animação (sem as minhas correções de osso, que os outros já aplicam) e o quadril em alturas do quadril
+      const an = p.anim;
+      if (an && an.peso > 0.5 && an.alvo > 0 && an.acao && an.info && (an.info.tipo === "acao" || an.info.tipo === "movimento")) {
+        e.pose = {};
+        for (const tr of an.acao.getClip().tracks) {
+          const n = tr.name.replace(/\.quaternion$/, "");
+          if (n === tr.name || !an.nos[n]) continue;
+          const q = an.nos[n].quaternion;
+          e.pose[n] = [arred(q.x), arred(q.y), arred(q.z), arred(q.w)];
+        }
+        const h = an.nos.hips.position;
+        e.qd = [an.noLugar ? 0 : arred(h.x), arred(h.y), an.noLugar ? 0 : arred(h.z)];
+        e.ac = String(an.info.nome || "").slice(0, 60);
+        return e;
+      }
       const cap = this.captura;
       if (cap && cap.ativa && cap.atual.size) {
         e.pose = {};

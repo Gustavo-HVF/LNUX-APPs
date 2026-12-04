@@ -995,7 +995,9 @@
       // 1. descanso
       for (const n of OSSOS) pose[n].copy(this.descanso[n] || IDENT);
       this.quadrilDesl.set(0, 0, 0);
-      // 2. movimento tocando (pacote, ou o andar/correr/pular do cenário)
+      // 2. movimento tocando (pacote, ou o andar/correr/pular do cenário); uma ação do menu radial (sentar, deitar,
+      //    se abaixar...) termina quando a personagem sai andando, como no VRChat
+      if (an.info && an.info.tipo === "acao" && an.alvo > 0 && andando && mundo.estado !== "parado") { an.parar(0.25); this.emit("movimento", null); }
       an.atualizar(dt);
       let pesoMov = an.peso;
       if (pesoMov > 0.001) {
@@ -1090,7 +1092,9 @@
       this.gravarPose();
       // 7. os pés no chão do cenário (IK das pernas): degraus, rampas e chão torto
       if (mundo && C.ikDosPes) {
-        const ligada = mundo.cfg.ik !== false && andando && mundo.noChao && !mundo.voando && !mundo.caido && !(ras && ras.pernas);
+        // (com uma ação do menu radial, as pernas ficam como a animação manda: sentada ou deitada, os pés não procuram o chão)
+        const acao = an.info && an.info.tipo === "acao" && an.peso > 0.05;
+        const ligada = mundo.cfg.ik !== false && andando && mundo.noChao && !mundo.voando && !mundo.caido && !(ras && ras.pernas) && !acao;
         this.raiz.updateWorldMatrix(true, false);
         this._frente = (this._frente || new window.THREE.Vector3()).set(0, 0, 1).applyQuaternion(this.raiz.quaternion);
         this.ik = C.ikDosPes(vrm, { colisor: mundo.colisor, base: this.raiz.position, frente: this._frente, ativo: ligada, dt, estado: (this.estadoIk = this.estadoIk || {}) });

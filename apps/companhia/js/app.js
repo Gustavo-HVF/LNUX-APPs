@@ -1088,12 +1088,18 @@
   LNUX.soltarArquivos(palcoArea, async (arqs) => {
     const noPalco3D = !!(atual && atual.tipo === "vrm");
     let a = arqs.find((x) => /\.(zip|7z|rar|vrm)$/i.test(x.nome));
-    const outros = arqs.filter((x) => /\.(vrma|bvh|unitypackage|vrcw)$/i.test(x.nome) || C.conversor.MODELO.test(x.nome));
+    const outros = arqs.filter((x) => /\.(vrma|bvh|anim|unitypackage|vrcw)$/i.test(x.nome) || C.conversor.MODELO.test(x.nome));
     // um pacote do Unity: se tem cara de avatar (ou não há personagem 3D aberta para ele ser cenário), vira personagem
     const pacote = !a && arqs.find((x) => /\.unitypackage$/i.test(x.nome));
     if (pacote) {
       try {
         const dentro = await C.lerUnityPackage(await pacote.blob());
+        // só animações (como os pacotes de sentar, deitar e emotes do VRChat): vão para o menu de ações
+        if (C.movimentos.pacoteSoDeAnimacoes(dentro)) {
+          if (!noPalco3D) { LNUX.aviso("As animações do VRChat são para personagens VRoid (.vrm): abra uma primeiro.", "alerta"); return; }
+          estudio.receberMovimentos(new Map([[pacote.nome, await pacote.blob()]])).catch(LNUX.erro);
+          return;
+        }
         // um mundo (só cena, sem nenhum modelo de pessoa) sem personagem 3D aberta: explica onde ele entra
         if (!C.avatar.pareceAvatar(dentro) && C.unityCena && C.unityCena.cenas(dentro).length && !C.avatar.candidatos(dentro).length) { mandarParaConversao("mapa", [pacote]); return; }
         if (!noPalco3D || C.avatar.pareceAvatar(dentro)) { mandarParaConversao("avatar", [pacote]); return; }
@@ -1114,7 +1120,7 @@
     // um ZIP só de movimentos (ou só com um cenário) solto com uma personagem VRoid aberta
     const nomes = [...arquivos.keys()];
     if (zip && atual && atual.tipo === "vrm" && !nomes.some((n) => /\.(vrm|model3\.json|vroidcustomitem)$/i.test(n))) {
-      if (nomes.some((n) => /\.(vrma|bvh)$/i.test(n)) || (nomes.some((n) => /\.fbx$/i.test(n)) && !nomes.some((n) => /\.(png|jpe?g)$/i.test(n)))) { estudio.receberMovimentos(new Map([[a.nome, zip]])).catch(LNUX.erro); return; }
+      if (nomes.some((n) => /\.(vrma|bvh|anim)$/i.test(n)) || (nomes.some((n) => /\.fbx$/i.test(n)) && !nomes.some((n) => /\.(png|jpe?g)$/i.test(n)))) { estudio.receberMovimentos(new Map([[a.nome, zip]])).catch(LNUX.erro); return; }
       if (nomes.some((n) => C.conversor.MODELO.test(n))) {
         // um ZIP com um .glb pronto abre direto; os outros formatos passam pela Conversão
         if (nomes.every((n) => !C.conversor.MODELO.test(n) || /\.(glb|gltf)$/i.test(n))) estudio.receberMapa(new Map([[a.nome, zip]]), LNUX.nomeSemExtensao(a.nome)).catch(LNUX.erro);
@@ -1129,7 +1135,7 @@
     const mapa = new Map();
     for (const x of arqs) mapa.set(x.nome, await x.blob());
     const nomes = [...mapa.keys()];
-    let destino = nomes.every((n) => /\.(vrma|bvh)$/i.test(n)) ? "movimento" : nomes.some((n) => /\.(blend|obj|dae|stl|ply|3ds|3mf|usdz|unitypackage|vrcw)$/i.test(n)) ? "cenario" : null;
+    let destino = nomes.every((n) => /\.(vrma|bvh|anim)$/i.test(n)) ? "movimento" : nomes.some((n) => /\.(blend|obj|dae|stl|ply|3ds|3mf|usdz|unitypackage|vrcw)$/i.test(n)) ? "cenario" : null;
     // (no chat bot não há cenário: um mapa vai para a Conversão, de onde segue para as salas)
     if (destino === "cenario" && !jogando()) { mandarParaConversao("mapa", arqs); return; }
     if (!destino) destino = await LNUX.dialogo({ titulo: "O que é esse arquivo?", corpo: jogando() ? `${nomes.join(", ")}: um .fbx ou .glb pode ser um movimento (uma animação para a personagem), um cenário (um mapa para ela andar) ou outra personagem (um avatar com esqueleto, convertido para VRM).`
@@ -2105,6 +2111,7 @@
       emocao: (nome) => palco.definirEmocao(nome),
       gesto: (nome) => { palco.gesto(nome); if (sala) sala.gestoMeu(nome); },
       video: () => videos.janela(),
+      acoes: () => C.menuRadial.alternar({ palco: () => (palco3d && palco3d.vrm ? palco3d : null) }),
       videos: () => videos,
       cenario: () => estudio.painelCenario(),
       secoes: secoesDoJogo,
