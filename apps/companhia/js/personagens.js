@@ -107,8 +107,8 @@
   C.importarPacote = async function (arquivos, zipOriginal = null) {
     const info = await C.lerPacote(arquivos);
     if (info.tipo === "vrm") return importarVRM(info);
-    // guarda só o que é do modelo (sem lixo de sistema), num ZIP sem compressão (um .7z vira ZIP: é o ZIP que é guardado)
-    let zip = zipOriginal && !(await C.eh7z(zipOriginal)) ? zipOriginal : null;
+    // guarda só o que é do modelo (sem lixo de sistema), num ZIP sem compressão (um .7z ou .rar vira ZIP: é o ZIP que é guardado)
+    let zip = zipOriginal && !(await C.eh7z(zipOriginal)) && !(await C.ehRar(zipOriginal)) ? zipOriginal : null;
     if (!zip) {
       const z = new LNUX.Zip();
       for (const [c, b] of arquivos) if (!/(^|\/)(__MACOSX|\.DS_Store|Thumbs\.db)/.test(c)) z.adicionar(c, b);
@@ -284,10 +284,10 @@
   // ── De onde vêm os arquivos ─────────────────────────────────────────
 
   /** De um ZIP (Blob/File). */
-  /** Um pacote compactado → Map(caminho → Blob): ZIP ou .7z (js/sete-z.js), pelo começo do arquivo (não pelo nome). */
-  C.pacoteDoZip = async (blob) => ((await C.eh7z(blob)) ? C.ler7z(blob) : LNUX.Zip.ler(blob));
-  /** É um pacote compactado (ZIP ou .7z), pelo nome? */
-  C.ehPacote = (nome) => /\.(zip|7z)$/i.test(String(nome || ""));
+  /** Um pacote compactado → Map(caminho → Blob): ZIP, .7z (js/sete-z.js) ou .rar (js/rar.js), pelo começo do arquivo (não pelo nome). */
+  C.pacoteDoZip = async (blob) => ((await C.eh7z(blob)) ? C.ler7z(blob) : (await C.ehRar(blob)) ? C.lerRar(blob) : LNUX.Zip.ler(blob));
+  /** É um pacote compactado (ZIP, .7z ou .rar), pelo nome? */
+  C.ehPacote = (nome) => /\.(zip|7z|rar)$/i.test(String(nome || ""));
 
   /** De uma pasta escolhida no navegador (<input webkitdirectory>): usa os caminhos relativos. */
   C.pacoteDaPasta = function (files) {

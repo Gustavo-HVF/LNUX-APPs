@@ -541,7 +541,7 @@
   C.conversor = {
     texturasEscolhidas, escolhaTexturas, otimizarTexturas, clonarComOssos, consertarPeles,
     FORMATOS, MODELO, ligarTexturas,
-    ACEITAR: FORMATOS.map((f) => "." + f[0]).join(",") + ",.mtl,.bin,.zip,.7z,.unitypackage,.png,.jpg,.jpeg,.webp,.bmp,.vrcw",
+    ACEITAR: FORMATOS.map((f) => "." + f[0]).join(",") + ",.mtl,.bin,.zip,.7z,.rar,.unitypackage,.png,.jpg,.jpeg,.webp,.bmp,.vrcw",
     /** Os modelos de um pacote, do mais provável para o menos (o .blend na frente; depois o maior). */
     modelos(arquivos) {
       const ordem = FORMATOS.map((f) => f[0]);

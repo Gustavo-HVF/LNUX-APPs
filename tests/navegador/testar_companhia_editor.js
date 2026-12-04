@@ -80,8 +80,9 @@ const ok = (c, m) => { if (c) { passos++; console.log("  ✔ " + m); } else { er
     // ── o corpo: uma textura por material ──
     await pagina.click('.editor-categoria[data-categoria="corpo"]');
     await pagina.waitForSelector('.editor-peca input[data-peca="Body"]');
-    const selects = await pagina.locator('.editor-peca:has(input[data-peca="Body"]) select').count();
-    ok(selects === 2, `o corpo tem dois materiais (corpo e roupa): uma textura para cada (${selects})`);
+    const selects = await pagina.locator('.editor-peca:has(input[data-peca="Body"]) select:not(.editor-shader)').count();
+    const shaders = await pagina.locator('.editor-peca:has(input[data-peca="Body"]) select.editor-shader').count();
+    ok(selects === 2 && shaders === 2, `o corpo tem dois materiais (corpo e roupa): uma textura e um shader para cada (${selects} + ${shaders})`);
 
     ok(consola.length === 0, "sem erros no console" + (consola.length ? ": " + consola.slice(0, 3).join(" | ") : ""));
   } catch (e) {

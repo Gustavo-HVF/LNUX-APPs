@@ -188,11 +188,14 @@
     // (sem a aparência ainda: as peças que o autor deixou desligadas ficam escondidas)
     const ocultas = ap && ap.ocultas ? new Set(ap.ocultas) : C.ocultasAoAbrir(av.pecas, null), texturas = (ap && ap.texturas) || {};
     for (const peca of av.pecas) C.mostrarPecaEm(peca, !ocultas.has(peca.nome));
+    if (C.efeitos) for (const alvo of av.texturaveis.values()) C.efeitos.voltar(av.vrm.scene, alvo);
     for (const alvo of av.texturaveis.values()) C.voltarTexturaEm(alvo);
     for (const [nome, blob] of Object.entries(texturas)) {
       const alvo = av.texturaveis.get(nome);
       if (alvo) { try { await C.trocarTexturaEm(alvo, blob); } catch (e) { console.warn("sala: textura de " + nome, e); } }
     }
+    // os efeitos de shader que a pessoa escolheu (látex, cristal, fantasma...)
+    if (C.efeitos && ap && ap.shaders) { try { C.efeitos.aplicarTodos(av.vrm.scene, av.texturaveis, ap.shaders); } catch (e) { console.warn("sala: efeitos", e); } }
     const molas = av.vrm.springBoneManager;
     if (molas) { try { molas.reset(); molas.setInitState(); } catch (e) { /* sem molas */ } }
   }
@@ -343,7 +346,7 @@
           texturas[peca] = this.texturas.get(n);
         }
         if (versao !== this.aparenciaVersao) return;
-        this.aparencia = { ajuste: ap.ajuste || null, ocultas: ap.ocultas || [], texturas };
+        this.aparencia = { ajuste: ap.ajuste || null, ocultas: ap.ocultas || [], texturas, shaders: ap.shaders && typeof ap.shaders === "object" ? ap.shaders : {} };
         if (this.avatar) { await aplicarAparencia(this.avatar, this.aparencia); this.medirAltura(); }
       } catch (e) { if (!e.saiu) console.warn("sala: a aparência de " + this.nome + " não chegou", e); }
     }
@@ -665,7 +668,7 @@
           }
           texturas[peca] = this.texturasEnviadas.get(blob);
         }
-        const json = JSON.stringify({ ajuste: a.ajuste || null, ocultas: a.ocultas || [], texturas });
+        const json = JSON.stringify({ ajuste: a.ajuste || null, ocultas: a.ocultas || [], texturas, shaders: a.shaders || {} });
         if (json !== this.aparenciaEnviada && this.codigo === codigo) {
           await pedir("PUT", `${codigo}/aparencia?${q}`, { corpo: json, tempo: ESPERA.pequeno, sinal });
           this.aparenciaEnviada = json;

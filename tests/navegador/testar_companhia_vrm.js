@@ -168,7 +168,7 @@ function zip(arquivos) {
     ok(true, `esconder a peça "${peca}" no editor (a prévia e, ao salvar, a personagem)`);
     await linhaPeca(peca).locator("input[type=checkbox]").check();
     await linhaPeca(peca).locator("summary").click();
-    const [escTex] = await Promise.all([pagina.waitForEvent("filechooser"), linhaPeca(peca).locator("select").selectOption("arquivo").then(() => pagina.click('.lnux-dialogo:last-of-type footer button:text-is("Escolher pelo navegador...")'))]);
+    const [escTex] = await Promise.all([pagina.waitForEvent("filechooser"), linhaPeca(peca).locator("select:not(.editor-shader)").selectOption("arquivo").then(() => pagina.click('.lnux-dialogo:last-of-type footer button:text-is("Escolher pelo navegador...")'))]);
     await escTex.setFiles(vermelho);
     await esperar(300);
     await pagina.locator('.editor-peca input[data-peca^="Bottoms"]').uncheck();
@@ -216,8 +216,8 @@ function zip(arquivos) {
     await ev(() => { window.Companhia.janelaRoupas(); }); // abre o Editor de personagem
     await pagina.waitForSelector('.editor-categoria[data-categoria="roupa"]', { timeout: 30000 });
     await pagina.click('.editor-categoria[data-categoria="roupa"]');
-    await pagina.waitForSelector(".editor-peca select", { state: "attached" });
-    const opcoes = await pagina.locator(".editor-peca select").first().locator("option").allTextContents();
+    await pagina.waitForSelector(".editor-peca select:not(.editor-shader)", { state: "attached" });
+    const opcoes = await pagina.locator(".editor-peca select:not(.editor-shader)").first().locator("option").allTextContents();
     ok(opcoes.some((o) => /Black\.female \/ Dress\.Black\.png/.test(o)), "as variações aparecem para escolher em cada peça");
     await pagina.click(".conversao-janela-fechar");
 

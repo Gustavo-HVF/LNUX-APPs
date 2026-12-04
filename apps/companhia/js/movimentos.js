@@ -275,7 +275,7 @@
     async importar(arquivos, pacote = "") {
       const entrada = new Map();
       for (const [nome, blob] of arquivos) {
-        if (/\.(zip|7z)$/i.test(nome)) { for (const [c, b] of await C.pacoteDoZip(blob)) if (!/(^|\/)(__MACOSX|\.)/.test(c)) entrada.set(c, { blob: b, pacote: pacote || semExt(nome) }); }
+        if (/\.(zip|7z|rar)$/i.test(nome)) { for (const [c, b] of await C.pacoteDoZip(blob)) if (!/(^|\/)(__MACOSX|\.)/.test(c)) entrada.set(c, { blob: b, pacote: pacote || semExt(nome) }); }
         else entrada.set(nome, { blob, pacote });
       }
       const novos = [], erros = [];

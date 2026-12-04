@@ -811,8 +811,12 @@
           const corte = mat.numeros._Cull !== undefined ? mat.numeros._Cull : mat.numeros._CullMode !== undefined ? mat.numeros._CullMode : mat.numeros._Culling;
           if (corte === 0) n.side = T.DoubleSide;
           // o shader do material (js/shaders.js): sombra, borda, contorno, metal, rugosidade, relevo
-          if (C.shaders && mat.shader) {
-            const perfil = await C.shaders.perfil(mat.shader, arquivos, biblioteca);
+          if (C.shaders) {
+            // o shader: o do pacote ou o da biblioteca; sem ele (ou sem a família), o próprio material diz qual é
+            let perfil = mat.shader ? await C.shaders.perfil(mat.shader, arquivos, biblioteca) : null;
+            const peloMat = C.shaders.perfilDoMaterial(mat);
+            if (!perfil) perfil = peloMat;
+            else if (peloMat && (perfil.familia === "desconhecido" || (!perfil.efeito && peloMat.efeito))) perfil = { ...perfil, familia: perfil.familia === "desconhecido" ? peloMat.familia : perfil.familia, efeito: perfil.efeito || peloMat.efeito };
             if (perfil) {
               const tr = C.shaders.traduzir(mat, perfil);
               shadersUsados.set(perfil.nome, tr.familia);
@@ -821,8 +825,14 @@
                 if (rt) { n.normalMap = rt; n.normalScale.set(tr.relevoEscala, tr.relevoEscala); }
               }
               if (tr.familia === "pbr") { n.metalness = tr.metal; n.roughness = tr.rugosidade; }
+              // o matcap vai no lugar da oclusão (o exportador leva a imagem como está); depois vira o matcap do MToon
+              if (tr.matcap && guids.has(tr.matcap.textura) && IMAGEM.test(guids.get(tr.matcap.textura))) {
+                const mc = await texturaDoArquivo(guids.get(tr.matcap.textura));
+                if (mc) { n.aoMap = mc; usadas.add(guids.get(tr.matcap.textura)); }
+              }
               const { relevo, ...semTextura } = tr;
               void relevo;
+              if (semTextura.matcap) semTextura.matcap = { cor: semTextura.matcap.cor, noLugarDaOclusao: !!n.aoMap };
               n.userData.webcShader = semTextura;
               if (tr.familia !== "desconhecido") traduzidos++;
             }
@@ -929,21 +939,53 @@
       }
       // materiais no estilo das personagens VRoid (MToon)
       // (com o shader do Unity traduzido, js/shaders.js: realista fica no material padrão; desenho e sem luz, MToon)
+      const extensoesDeEfeito = new Set();
       for (const m of json.materials || []) {
         const pbr = m.pbrMetallicRoughness || (m.pbrMetallicRoughness = {}), cor = pbr.baseColorFactor || [1, 1, 1, 1];
         const sh = (m.extras && m.extras.webcShader) || null;
         if (m.extras) { delete m.extras.webcShader; if (!Object.keys(m.extras).length) delete m.extras; }
+        // o matcap guardado no lugar da oclusão (ver acima)
+        let matcapIdx = null;
+        if (sh && sh.matcap && sh.matcap.noLugarDaOclusao && m.occlusionTexture) { matcapIdx = m.occlusionTexture.index; delete m.occlusionTexture; }
+        // os shaders de efeito (látex, cristal): no material padrão do glTF, com as extensões que o three.js desenha
+        if (sh && sh.efeito === "latex") {
+          pbr.metallicFactor = 0; pbr.roughnessFactor = 0.16;
+          m.extensions = { ...(m.extensions || {}), KHR_materials_clearcoat: { clearcoatFactor: 1, clearcoatRoughnessFactor: 0.04 } };
+          extensoesDeEfeito.add("KHR_materials_clearcoat");
+          continue;
+        }
+        if (sh && sh.efeito === "cristal") {
+          const v = sh.efeitoValores || {};
+          pbr.metallicFactor = +(v.metal ?? 0.1).toFixed(3); pbr.roughnessFactor = +Math.max(0.02, 1 - (v.lisura ?? 0.9)).toFixed(3);
+          m.doubleSided = true;
+          m.extensions = { ...(m.extensions || {}), KHR_materials_transmission: { transmissionFactor: 0.92 }, KHR_materials_ior: { ior: 1.55 }, KHR_materials_volume: { thicknessFactor: 0.4 },
+            KHR_materials_iridescence: { iridescenceFactor: +(v.arcoIris ?? 1).toFixed(3), iridescenceIor: 1.3, iridescenceThicknessMinimum: 120, iridescenceThicknessMaximum: 480 } };
+          for (const e of ["KHR_materials_transmission", "KHR_materials_ior", "KHR_materials_volume", "KHR_materials_iridescence"]) extensoesDeEfeito.add(e);
+          continue;
+        }
         if (sh && sh.familia === "pbr") { pbr.metallicFactor = sh.metal ?? 0; pbr.roughnessFactor = sh.rugosidade ?? 0.9; continue; }
         pbr.metallicFactor = 0; pbr.roughnessFactor = 0.9;
         const sombra = sh && sh.sombra ? sh.sombra : [0.84, 0.8, 0.86], semSombra = sh && sh.semSombra;
         const mtoon = { specVersion: "1.0", transparentWithZWrite: false, renderQueueOffsetNumber: 0,
           shadeColorFactor: (semSombra ? cor.slice(0, 3) : [cor[0] * sombra[0], cor[1] * sombra[1], cor[2] * sombra[2]]).map((v) => +Math.min(1, v).toFixed(4)),
           ...(pbr.baseColorTexture ? { shadeMultiplyTexture: { index: pbr.baseColorTexture.index } } : {}),
-          shadingShiftFactor: semSombra ? -1 : -0.05, shadingToonyFactor: 0.9, giEqualizationFactor: semSombra ? 1 : 0.9, outlineWidthMode: "none" };
+          shadingShiftFactor: semSombra ? -1 : +(sh && sh.deslocamento !== undefined ? sh.deslocamento : -0.05).toFixed(3), shadingToonyFactor: +(sh && sh.duro !== undefined ? sh.duro : 0.9).toFixed(3),
+          giEqualizationFactor: semSombra ? 1 : 0.9, outlineWidthMode: "none" };
+        if (matcapIdx !== null) Object.assign(mtoon, { matcapTexture: { index: matcapIdx }, matcapFactor: sh.matcap.cor.map((v) => +v.toFixed(4)) });
+        // fantasma: transparente, desbotado, com a borda acesa; olhos: acendem sozinhos (o brilho da própria textura)
+        if (sh && sh.efeito === "fantasma") {
+          const v = sh.efeitoValores || {};
+          m.alphaMode = "BLEND";
+          pbr.baseColorFactor = [...cor.slice(0, 3), +(v.opacidade ?? 0.4).toFixed(3)];
+          Object.assign(mtoon, { shadeColorFactor: cor.slice(0, 3).map((x) => +Math.min(1, x).toFixed(4)), shadingShiftFactor: -1, parametricRimColorFactor: (v.borda || [0.6, 0.9, 1]).map((x) => +x.toFixed(4)),
+            parametricRimFresnelPowerFactor: 2.2, parametricRimLiftFactor: 0.1, rimLightingMixFactor: 0 });
+        }
+        if (sh && sh.efeito === "olhos" && pbr.baseColorTexture) { m.emissiveTexture = { index: pbr.baseColorTexture.index }; m.emissiveFactor = [0.8, 0.8, 0.8]; }
         if (sh && sh.rim) Object.assign(mtoon, { parametricRimColorFactor: sh.rim.cor.map((v) => +Math.min(1, v).toFixed(4)), parametricRimFresnelPowerFactor: sh.rim.potencia, parametricRimLiftFactor: 0, rimLightingMixFactor: 1 });
         if (sh && sh.contorno) Object.assign(mtoon, { outlineWidthMode: "worldCoordinates", outlineWidthFactor: sh.contorno.largura, outlineColorFactor: sh.contorno.cor.map((v) => +Math.min(1, v).toFixed(4)), outlineLightingMixFactor: 1 });
         m.extensions = { ...(m.extensions || {}), VRMC_materials_mtoon: mtoon };
       }
+      if (extensoesDeEfeito.size) json.extensionsUsed = [...new Set([...(json.extensionsUsed || []), ...extensoesDeEfeito])];
       // ossos de pessoa
       const humanBones = {};
       for (const [vrm, o] of Object.entries(mapa)) if (no(o) !== undefined) humanBones[vrm] = { node: no(o) };

@@ -126,7 +126,9 @@ function avatarSemNomes() {
 
     // ── a biblioteca de shaders: o mesmo avatar sem o .shader no pacote ──
     const semShader = await converter(pacoteDoAvatar({ comShader: false }).toString("base64"));
-    ok(semShader.resumo && !semShader.resumo.shaders.nomes.some((s) => s.nome === "Poiyomi Toon"), "sem o shader no pacote (e sem a biblioteca), o Poiyomi não é reconhecido");
+    const peleSem = semShader.mats.find((m) => m.nome === "Pele 1");
+    ok(semShader.resumo && semShader.resumo.shaders.nomes.some((s) => s.nome === "Poiyomi Toon") && peleSem && peleSem.mtoon && peleSem.rim && peleSem.contorno,
+      `sem o shader no pacote (e sem a biblioteca), o próprio material diz que é Poiyomi: o desenho, a borda e o contorno continuam (${JSON.stringify(peleSem)})`);
     const carregado = await ev(async (texto) => {
       const m = new Map([["Assets/Shaders/Poiyomi Toon.shader", new Blob([texto])]]);
       m.metas = new Map([["Assets/Shaders/Poiyomi Toon.shader", "fileFormatVersion: 2\nguid: 00000000000000000000000000000032\n"]]);
