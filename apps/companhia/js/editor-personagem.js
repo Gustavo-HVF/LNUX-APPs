@@ -48,7 +48,8 @@
     const previa = new C.PreviaConversao(quadro);
     let fechado = false;
     // o que está sendo editado: a personagem, a versão (roupa = um .vrm), as peças escondidas e as texturas trocadas
-    let p = null, roupa = null, pecas = [], texturaveis = new Map(), ocultas = new Set(), texturas = {}, mudou = false, carregando = 0;
+    let p = null, roupa = null, pecas = [], texturaveis = new Map(), ocultas = new Set(), texturas = {}, shaders = {}, biblioteca = [], mudou = false, carregando = 0;
+    const cena = () => previa.gltf && previa.gltf.scene;
     const variacoes = () => (p && p.variacoes) || [];
 
     function mensagem(texto) { vazio.replaceChildren(el("b", {}, texto)); vazio.hidden = false; }
@@ -83,6 +84,10 @@
       texturas = { ...(roupa.texturas || {}) };
       for (const pc of pecas) C.mostrarPecaEm(pc, !ocultas.has(pc.nome));
       for (const [n, blob] of Object.entries(texturas)) { const a = texturaveis.get(n); if (a) await C.trocarTexturaEm(a, blob).catch(() => {}); }
+      // os efeitos de shader guardados (js/efeitos.js) e os shaders da biblioteca (para escolher)
+      shaders = { ...(roupa.shaders || {}) };
+      if (C.efeitos) C.efeitos.aplicarTodos(cena(), texturaveis, shaders);
+      biblioteca = C.shaders ? await C.shaders.lista() : [];
       mudou = false;
       principal(lista || (await ctx.listar()));
     }
@@ -135,11 +140,30 @@
             let blob = null;
             if (sel.value === "arquivo") { const [a] = await LNUX.arquivos.abrir({ titulo: t("Textura para {p}", { p: rotulo }), aceitar: "image/*" }); if (!a) return; blob = await a.blob(); }
             else if (sel.value.startsWith("v:")) { const [, i, ...n] = sel.value.split(":"); blob = variacoes()[+i].imagens[n.join(":")]; }
+            if (C.efeitos && shaders[nome]) C.efeitos.voltar(cena(), alvo);
             if (blob) { await C.trocarTexturaEm(alvo, blob); texturas[nome] = blob; }
             else { C.voltarTexturaEm(alvo); delete texturas[nome]; }
+            if (C.efeitos && shaders[nome]) C.efeitos.aplicar(cena(), alvo, shaders[nome]); // (o efeito pega a textura nova)
             marcar();
           } catch (e) { LNUX.erro(e); }
         });
+        return sel;
+      };
+      // o shader: os efeitos (desenho, látex, cristal...) e os shaders carregados na biblioteca
+      const nomeEfeito = (id) => t((C.efeitos.LISTA.find(([v]) => v === id) || [, id])[1]);
+      const opcoesShader = () => [...C.efeitos.LISTA.map(([v, n]) => [v, t(n)]),
+        ...biblioteca.map((b, i) => [`lib:${i}`, t("Da biblioteca: {nome} ({efeito})", { nome: C.shaders.nomeCurto(b.nome), efeito: nomeEfeito(C.efeitos.efeitoDaBiblioteca(b)) || t("não reconhecido") })])];
+      const escolherShader = (nome, valor) => {
+        const alvo = texturaveis.get(nome);
+        if (!alvo || !C.efeitos) return;
+        const id = valor.startsWith("lib:") ? C.efeitos.efeitoDaBiblioteca(biblioteca[+valor.slice(4)]) : valor;
+        C.efeitos.aplicar(cena(), alvo, id);
+        if (id) shaders[nome] = id; else delete shaders[nome];
+        marcar();
+      };
+      const seletorShader = (nome, rotulo) => {
+        const sel = el("select", { class: "lnux-selecao editor-shader", "data-alvo": nome, "aria-label": t("Shader de {p}", { p: rotulo }) }, opcoesShader().map(([v, n]) => el("option", { value: v, selected: v === (shaders[nome] || "") }, n)));
+        sel.addEventListener("change", () => { try { escolherShader(nome, sel.value); } catch (e) { LNUX.erro(e); } });
         return sel;
       };
       const linhas = lista.map((pc) => {
@@ -147,20 +171,29 @@
         c.addEventListener("change", () => { c.checked ? ocultas.delete(pc.nome) : ocultas.add(pc.nome); C.mostrarPecaEm(pc, c.checked); marcar(); });
         // a textura: uma por material da peça (o corpo tem a pele, o rosto, as unhas...)
         const mats = pc.malhas ? [...new Set(pc.materiais.map((m) => C.nomePeca(m.name)).filter(Boolean))] : [pc.nome];
-        const texturasDaPeca = mats.length === 1 ? [seletorTextura(mats[0], nomeBonito(pc.nome))]
-          : mats.map((m) => el("label", { class: "editor-textura" }, el("small", {}, nomeBonito(m)), seletorTextura(m, nomeBonito(m))));
+        const texturasDaPeca = mats.map((m) => el("div", { class: "editor-material" },
+          mats.length > 1 ? el("small", { class: "editor-material-nome" }, nomeBonito(m)) : null,
+          el("label", { class: "editor-textura" }, el("small", {}, t("Textura")), seletorTextura(m, mats.length > 1 ? nomeBonito(m) : nomeBonito(pc.nome))),
+          el("label", { class: "editor-textura" }, el("small", {}, t("Shader")), seletorShader(m, mats.length > 1 ? nomeBonito(m) : nomeBonito(pc.nome)))));
+        const comEfeito = mats.some((m) => shaders[m]);
         return el("div", { class: "conversao-linha editor-peca" + (pc.padraoOculta ? " padrao-oculta" : "") },
           el("label", { class: "conversao-alternar" }, c, el("span", {}, el("b", {}, nomeBonito(pc.nome)),
             pc.padraoOculta ? el("small", {}, t("desligada pelo autor")) : null)),
-          el("details", { class: "editor-texturas" }, el("summary", {}, t("Textura")), ...texturasDaPeca));
+          el("details", { class: "editor-texturas" }, el("summary", {}, t("Textura e shader"), comEfeito ? el("span", { class: "editor-tem-efeito" }, " · " + mats.filter((m) => shaders[m]).map((m) => nomeEfeito(shaders[m]).split(" (")[0]).join(", ")) : null), ...texturasDaPeca));
       });
       const todas = (v) => { for (const pc of lista) { v ? ocultas.delete(pc.nome) : ocultas.add(pc.nome); C.mostrarPecaEm(pc, v); } marcar(); painel(cat); };
+      // o mesmo shader em todas as peças desta parte
+      const nomesDaParte = lista.flatMap((pc) => (pc.malhas ? [...new Set(pc.materiais.map((m) => C.nomePeca(m.name)).filter(Boolean))] : [pc.nome]));
+      const emTodas = el("select", { class: "lnux-selecao", id: "editor-shader-todas", "aria-label": t("Shader em todas as peças") }, el("option", { value: "-" }, t("Shader em todas as peças...")), ...opcoesShader().map(([v, n]) => el("option", { value: v }, n)));
+      emTodas.addEventListener("change", () => { if (emTodas.value === "-") return; for (const n of nomesDaParte) escolherShader(n, emTodas.value); painel(cat); });
       lado.replaceChildren(el("div", { class: "conversao-painel", "data-categoria": cat },
         el("header", { class: "conversao-painel-topo" }, svg(cat), el("h2", {}, t(NOMES[cat])),
           el("button", { type: "button", class: "conversao-fechar", "aria-label": t("Fechar"), title: t("Fechar"), onclick: () => ctx.listar().then(principal) }, svg("fechar"))),
         el("div", { class: "conversao-acoes" },
           el("button", { type: "button", class: "lnux-botao pequeno", onclick: () => todas(true) }, t("Mostrar todas")),
           el("button", { type: "button", class: "lnux-botao pequeno", onclick: () => todas(false) }, t("Esconder todas"))),
+        el("label", { class: "conversao-linha editor-shader-linha" }, el("span", { class: "conversao-rotulo" }, t("Shader")), emTodas,
+          ctx.abrirShaders ? el("button", { type: "button", class: "lnux-botao pequeno", onclick: async () => { await ctx.abrirShaders(); biblioteca = await C.shaders.lista(); painel(cat); } }, t("Biblioteca de shaders...")) : null),
         el("div", { class: "conversao-linhas" }, ...linhas),
         cat === "cabelo" || cat === "roupa" ? el("p", { class: "editor-dica" }, t("Esconder uma peça pode mostrar o corpo sem acabamento embaixo dela.")) : null,
         el("div", { class: "conversao-acoes" },
@@ -172,6 +205,8 @@
     function restaurar() {
       ocultas = new Set(pecas.filter((x) => x.padraoOculta).map((x) => x.nome));
       for (const pc of pecas) C.mostrarPecaEm(pc, !ocultas.has(pc.nome));
+      if (C.efeitos) for (const n of Object.keys(shaders)) { const a = texturaveis.get(n); if (a) C.efeitos.voltar(cena(), a); }
+      shaders = {};
       for (const n of Object.keys(texturas)) { const a = texturaveis.get(n); if (a) C.voltarTexturaEm(a); }
       texturas = {};
       marcar();
@@ -182,6 +217,7 @@
       roupa.ocultas = [...ocultas];
       roupa.pecasEscolhidas = true; // (daqui em diante vale o que a pessoa escolheu, não o padrão do autor)
       roupa.texturas = { ...texturas };
+      roupa.shaders = { ...shaders };
       const trocouVersao = p.roupaAtual !== roupa.id;
       p.roupaAtual = roupa.id;
       await ctx.salvar(p, { trocouVersao });
@@ -196,7 +232,7 @@
       principal(await ctx.listar());
     }
 
-    caixa.editor = { pecas: () => pecas, ocultas: () => [...ocultas], personagem: () => p, roupa: () => roupa }; // (para os testes)
+    caixa.editor = { pecas: () => pecas, ocultas: () => [...ocultas], personagem: () => p, roupa: () => roupa, shaders: () => ({ ...shaders }), cena }; // (para os testes) // (para os testes)
     escolherPersonagem(id).catch((e) => { LNUX.erro(e); mensagem(t("Não consegui abrir este avatar.")); });
     return { fechar() { if (fechado) return; fechado = true; previa.fechar(); } };
   };

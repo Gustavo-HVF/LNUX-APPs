@@ -470,6 +470,13 @@ a vitrine; as miniaturas de personagens tiradas antes disso são refeitas uma ve
     **desligados** na cena ou no prefab do Unity, e eles **começam escondidos** (no Creme: os cabelos `HAIR2`,
     `HAIR PIGTAILS` e `HAIR BRAIDS`) — antes, tudo aparecia misturado.
   - Num avatar do VRoid, as peças são as de roupa (Tops, Bottoms, Shoes...); o cabelo e o rosto são uma malha só.
+  - **Shader** (em *Textura e shader* de cada peça; um por material): **desenho** (sombra em degraus, como lilToon e
+    Poiyomi), **desenho com contorno** (a linha em volta), **realista**, **sem luz**, **látex** (brilhante, com reflexo e
+    verniz), **cristal** (transparente, com refração e arco-íris), **fantasma** (transparente, desbotado, com a borda
+    acesa), **olhos que brilham** (pulsam e mudam de cor) e **neon** — e os **shaders da biblioteca** (*Da biblioteca:
+    Crystal Shader (Cristal)*): cada um aplica o efeito dele. **Shader em todas as peças** põe o mesmo na parte toda;
+    *Biblioteca de shaders...* carrega mais. A prévia muda na hora; **Salvar** guarda na personagem, e quem está na
+    sala vê o mesmo. *O do arquivo* volta o material de antes.
 - **Item de roupa do VRoid Studio (`.vroidcustomitem`):** não é uma personagem. Ele guarda ajustes das roupas que
   só existem dentro do VRoid Studio, então **só abre lá**. Aplique o item na personagem no VRoid Studio e exporte
   como VRM. Se você importar o pacote do item com uma personagem VRoid aberta, o WEBC explica isso e oferece
@@ -516,6 +523,11 @@ os filtros BCJ (x86) e Delta, os arquivos "sólidos" (vários arquivos num bloco
 abrem: com **senha**, PPMd, BZip2 e BCJ2 (o WEBC diz qual método é e quais arquivos ficaram de fora; refaça o `.7z`
 com o LZMA2 ou use um ZIP). O tipo é reconhecido pelo começo do arquivo, não pelo nome. Uma personagem Live2D que veio
 em `.7z` é guardada em ZIP.
+
+O **`.rar`** também entra nos mesmos lugares (`js/rar.js`, RAR5 e RAR4), quando guarda os arquivos **sem compressão**
+(o modo *Armazenar*/Store) — o caso comum dos pacotes do Unity e dos shaders vendidos em `.rar`, porque o
+`.unitypackage` já vem compactado. Um `.rar` comprimido (o algoritmo do RAR é fechado), com senha ou em partes não
+abre: o WEBC diz quais arquivos ficaram de fora e pede um ZIP ou `.7z`.
 
 ### Converter roupa
 
@@ -581,15 +593,29 @@ movimento, andar e salas. Se o pacote já traz um `.vrm`, é ele que entra.
   - **desenho** (Poiyomi, lilToon, UTS, Sunao, Arktoon, MToon...) → MToon com a **cor da sombra**, o **brilho na
     borda** (rim), o **contorno** (outline) e o **relevo** (normal map) do material;
   - **realista** (Standard, Rero Standard, URP/HDRP Lit...) → o material padrão do glTF com **metal** e **rugosidade**;
-  - **sem luz** (Unlit) → MToon sem sombra.
-  A biblioteca (*Conversão › converter avatar › Biblioteca de shaders... › Carregar shaders...*) aceita o `.shader` ou o `.unitypackage` dos
-  shaders (só o nome e as propriedades são lidos; o código não roda no navegador) e guarda no aparelho para os
-  próximos avatares que usem esses shaders sem trazê-los. O resumo diz quais shaders foram traduzidos.
+  - **sem luz** (Unlit) → MToon sem sombra;
+  - **de efeito**: **cristal** (Crystal Shader: transparência com refração e arco-íris, `KHR_materials_transmission`,
+    `ior`, `volume` e `iridescence`), **látex** (Instant Latex: verniz por cima, `KHR_materials_clearcoat`),
+    **fantasma** (Ghost Shader: transparente, desbotado, com a borda acesa) e **olhos animados** (Audiowave Eyes:
+    acendem sozinhos).
+  **Quando o shader não vem** (nem no pacote, nem na biblioteca) — o caso comum de um avatar de desenho que perdia o
+  jeito de desenho ao converter —, o **próprio material diz qual é**: os valores que o `.mat` guarda são os do shader
+  (o lilToon guarda `_lilToonVersion` e `_ShadowColor`; o UTS, `_1st_ShadeColor`; o Poiyomi, `_ShadingEnabled`; o
+  MToon, `_ShadeToony`...), e o material sai em desenho do mesmo jeito. Do desenho vêm também **onde a sombra começa e
+  o quanto ela é dura** (o degrau: `_ShadowBorder`/`_ShadowBlur` do lilToon, `_BaseColor_Step`/`_BaseShade_Feather` do
+  UTS, `_ShadeShift`/`_ShadeToony` do MToon), a **força da sombra** e o **matcap** (o brilho de "esfera" dos cabelos e
+  olhos: `_MatCapTex` do lilToon, `_Matcap` do Poiyomi...), que vai para o matcap do MToon.
+  A biblioteca (*Conversão › converter avatar › Biblioteca de shaders... › Carregar shaders...*, ou no Editor de
+  personagem) aceita o `.shader`, o `.unitypackage` e os compactados (ZIP, `.7z`, `.rar`) — também um dentro do outro,
+  como vêm das lojas (o `.unitypackage` dentro do ZIP ou do `.rar`). Só o nome e as propriedades são lidos; o código não
+  roda no navegador. Os shaders ficam guardados no aparelho para os próximos avatares e aparecem no **Editor de
+  personagem**, para aplicar em qualquer peça. O resumo diz quais shaders foram traduzidos.
 - **Escolher os ossos**: quando o esqueleto não é reconhecido (ossos de nomes que não dizem nada, sem a ficha de
   pessoa do Unity), abre a janela *Escolher os ossos*: para cada parte do corpo (quadril, coluna, cabeça, braços,
   pernas...; os obrigatórios com \*), um osso do arquivo, numa lista em árvore. O botão *Escolher os ossos...* do
   resumo também abre a janela para corrigir um reconhecimento errado.
-- **Não vêm**: os efeitos que dependem do código do shader (glitter, dissolve, AudioLink, matcap e rampa), as físicas do
+- **Não vêm**: os efeitos que dependem do código do shader (glitter, dissolve, AudioLink, a rampa), os materiais
+  guardados em binário pelo Unity (só os de texto, o padrão), as físicas do
   VRChat (PhysBones, que ficam no prefab, não no modelo), as animações, os menus e as peças ligadas ou desligadas
   pelo prefab.
 - **Licença**: um pacote do Unity não diz o que o autor deixa fazer, e avatares comprados quase nunca deixam
@@ -1017,6 +1043,8 @@ js/ktx2.js         texturas KTX2 (Basis Universal): abrir cenários com elas e r
 js/conversao.js    a página Conversão do site: a prévia 3D, converter avatar e mapa (as opções), baixar e usar
 js/editor-personagem.js  o Editor de personagem: trocar de avatar e escolher as peças (roupa, cabelo, olhos...)
 js/sete-z.js       ler .7z (7-Zip) no navegador: LZMA2, LZMA, Copy, Deflate, BCJ, Delta, cabeçalho comprimido
+js/rar.js          ler .rar (RAR5 e RAR4) sem compressão, no navegador
+js/efeitos.js      os efeitos de shader no Editor (desenho, contorno, látex, cristal, fantasma, olhos, neon)
 js/conversor-roupa.js  o conversor de roupas: vestir uma roupa ou um acessório num .vrm (ossos ligados, balanço)
 js/pagina-ia.js    a página IA: a IA ligada e conectar uma (o Gemini primeiro: a chave, conectar e testar)
 js/ajuda-ia.js     a ajuda da IA no conversor (Gemini ou a IA configurada): ossos e texturas quando o arquivo não diz
@@ -1072,6 +1100,7 @@ python3 tests/testar_navegador.py companhia_corpo   # menu Movimento
 python3 tests/testar_navegador.py companhia_mapas   # conversor de mapas (.blend e outros → .glb)
 python3 tests/testar_navegador.py companhia_sala    # salas: duas pessoas (dois navegadores) na mesma sala
 python3 tests/testar_navegador.py companhia_avatar  # avatares do Unity (.unitypackage, .fbx) → .vrm
+python3 tests/testar_navegador.py companhia_shaders    # os shaders: o .rar, a biblioteca (pacote no pacote), o material que diz o shader, os efeitos no Editor
 python3 tests/testar_navegador.py companhia_7z         # o .7z: o leitor e a personagem, o mapa e a roupa em .7z
 python3 tests/testar_navegador.py companhia_roupa      # o conversor de roupas: um rabo (acessório, com balanço) e uma camisa (ossos do corpo)
 python3 tests/testar_navegador.py companhia_reorganizacao  # o chat bot sem o jogo, a página IA e o cenário da sala ao trocar de personagem

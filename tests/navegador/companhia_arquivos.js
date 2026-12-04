@@ -363,7 +363,51 @@ function avatarFBX({ texturaDaRoupa = "roupa.png" } = {}) {
  * material do cabelo ligado pela ficha), os materiais .mat (Corpo achado pelo nome; o do cabelo é recortado, de dois
  * lados e com textura .tga), as texturas e um prefab. Devolve {pacote: Buffer, fbx, texturas: {nome: Buffer}}.
  */
-function avatarDoUnity({ desligar = [] } = {}) {
+/** Junta os valores a mais num material de teste (as texturas podem vir como o número do guid de teste). */
+function juntarMat(base, extra, g) {
+  if (!extra) return base;
+  const tex = { ...base.tex };
+  for (const [k, v] of Object.entries(extra.tex || {})) tex[k] = typeof v === "number" ? g(v) : v;
+  return { ...base, tex, num: { ...base.num, ...(extra.num || {}) }, cor: { ...base.cor, ...(extra.cor || {}) } };
+}
+/**
+ * Um .rar sem compressão (o modo "Armazenar", como vêm os pacotes do Unity em .rar), RAR5 ou RAR4.
+ * itens: [[caminho, Buffer]]; comprimido: marca os arquivos como comprimidos (para o teste do aviso).
+ */
+function rarArmazenado(itens, { versao = 5, comprimido = false } = {}) {
+  const crc = (buf) => { let c = ~0; for (const x of buf) { c ^= x; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; } return ~c >>> 0; };
+  const u32 = (v) => { const b = Buffer.alloc(4); b.writeUInt32LE(v >>> 0); return b; };
+  if (versao === 5) {
+    const vint = (v) => { const r = []; do { let b = v % 128; v = Math.floor(v / 128); if (v) b |= 0x80; r.push(b); } while (v); return Buffer.from(r); };
+    const bloco = (dados) => { const t = Buffer.concat([vint(dados.length), dados]); return Buffer.concat([u32(crc(t)), t]); };
+    const partes = [Buffer.from([0x52, 0x61, 0x72, 0x21, 0x1a, 0x07, 0x01, 0x00]), bloco(Buffer.concat([vint(1), vint(0), vint(0)]))];
+    for (const [nome, d] of itens) {
+      const n = Buffer.from(nome);
+      const cab = Buffer.concat([vint(2), vint(2), vint(d.length), vint(0x04), vint(d.length), vint(0x20), u32(crc(d)), vint(comprimido ? 3 << 7 : 0), vint(0), vint(n.length), n]);
+      partes.push(bloco(cab), d);
+    }
+    partes.push(bloco(Buffer.concat([vint(5), vint(0), vint(0)])));
+    return Buffer.concat(partes);
+  }
+  const cabecalho = (tipo, flags, corpo) => {
+    const tam = 7 + corpo.length, h = Buffer.alloc(7);
+    h.writeUInt8(tipo, 2); h.writeUInt16LE(flags, 3); h.writeUInt16LE(tam, 5);
+    const t = Buffer.concat([h, corpo]);
+    t.writeUInt16LE(crc(t.subarray(2)) & 0xffff, 0);
+    return t;
+  };
+  const partes = [Buffer.from([0x52, 0x61, 0x72, 0x21, 0x1a, 0x07, 0x00]), cabecalho(0x73, 0, Buffer.alloc(6))];
+  for (const [nome, d] of itens) {
+    const n = Buffer.from(nome, "latin1"), corpo = Buffer.alloc(25 + n.length);
+    corpo.writeUInt32LE(d.length, 0); corpo.writeUInt32LE(d.length, 4); corpo.writeUInt8(2, 8); corpo.writeUInt32LE(crc(d), 9); corpo.writeUInt32LE(0, 13);
+    corpo.writeUInt8(29, 17); corpo.writeUInt8(comprimido ? 0x33 : 0x30, 18); corpo.writeUInt16LE(n.length, 19); corpo.writeUInt32LE(0x20, 21); n.copy(corpo, 25);
+    partes.push(cabecalho(0x74, 0x8000, corpo), d);
+  }
+  partes.push(cabecalho(0x7b, 0x4000, Buffer.alloc(0)));
+  return Buffer.concat(partes);
+}
+
+function avatarDoUnity({ desligar = [], materiais = {} } = {}) {
   const { fbx, humano } = avatarFBX(), g = (n) => n.toString(16).padStart(32, "0");
   const texturas = {
     "corpo.png": png(64, 64, (x, y) => (y < 32 ? [225, 40, 40] : [40, 70, 225])),   // em cima vermelho, embaixo azul
@@ -380,8 +424,9 @@ function avatarDoUnity({ desligar = [] } = {}) {
     Object.entries(num).map(([k, v]) => `    - ${k}: ${v}\n`).join("") + "    m_Colors:\n" + Object.entries(cor).map(([k, v]) => `    - ${k}: {r: ${v[0]}, g: ${v[1]}, b: ${v[2]}, a: ${v[3]}}\n`).join("");
   const pacote = unityPackage([
     { caminho: "Assets/Avatar/Avatar.fbx", dados: fbx, guid: g(1), meta: metaDoFbx },
-    { caminho: "Assets/Avatar/Materials/Corpo.mat", dados: mat("Corpo", { tex: { _MainTex: g(4) }, cor: { _Color: [1, 1, 1, 1] }, num: { _Cull: 2, _Cutoff: 0.5 } }), guid: g(2) },
-    { caminho: "Assets/Avatar/Materials/Cabelo_lilToon.mat", dados: mat("Cabelo_lilToon", { tex: { _MainTex: g(5) }, cor: { _Color: [1, 1, 1, 1] }, num: { _Cull: 0, _Cutoff: 0.4 }, tipo: "TransparentCutout", fila: 2450 }), guid: g(3) },
+    // (materiais: valores a mais em cada .mat, como os de um shader que não vem no pacote: {Corpo: {num, cor, tex}})
+    { caminho: "Assets/Avatar/Materials/Corpo.mat", dados: mat("Corpo", juntarMat({ tex: { _MainTex: g(4) }, cor: { _Color: [1, 1, 1, 1] }, num: { _Cull: 2, _Cutoff: 0.5 } }, materiais.Corpo, g)), guid: g(2) },
+    { caminho: "Assets/Avatar/Materials/Cabelo_lilToon.mat", dados: mat("Cabelo_lilToon", juntarMat({ tex: { _MainTex: g(5) }, cor: { _Color: [1, 1, 1, 1] }, num: { _Cull: 0, _Cutoff: 0.4 }, tipo: "TransparentCutout", fila: 2450 }, materiais.Cabelo, g)), guid: g(3) },
     { caminho: "Assets/Avatar/Textures/corpo.png", dados: texturas["corpo.png"], guid: g(4) },
     { caminho: "Assets/Avatar/Textures/cabelo.tga", dados: texturas["cabelo.tga"], guid: g(5) },
     { caminho: "Assets/Avatar/Textures/roupa.png", dados: texturas["roupa.png"], guid: g(6) },
@@ -557,4 +602,4 @@ function zip(arquivos) {
   return Buffer.concat([...partes, cd, fim]);
 }
 
-module.exports = { pelaConversao, mundoUnityComFisica, malhaUnity, caixaUnity, texturaUnity, glb, caixas, gltfDeMalha, mapaDeTeste, mapaAnimado, mapaEspecular, casaDeTeste, casaComLuzes, bonecoVRM0, bvhDeTeste, unityPackage, png, tga, psd, zip, avatarFBX, avatarDoUnity };
+module.exports = { rarArmazenado, pelaConversao, mundoUnityComFisica, malhaUnity, caixaUnity, texturaUnity, glb, caixas, gltfDeMalha, mapaDeTeste, mapaAnimado, mapaEspecular, casaDeTeste, casaComLuzes, bonecoVRM0, bvhDeTeste, unityPackage, png, tga, psd, zip, avatarFBX, avatarDoUnity };

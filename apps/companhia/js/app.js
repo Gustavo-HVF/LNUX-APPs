@@ -601,7 +601,7 @@
         if (!files.length) return;
         arquivos = C.pacoteDaPasta(files);
       } else {
-        const [a] = await LNUX.arquivos.abrir({ titulo: "Importar personagem (ZIP, .7z, .vrm ou .model3.json)", aceitar: LNUX.ponte.disponivel ? ".zip,.7z,.vrm,.json" : ".zip,.7z,.vrm" });
+        const [a] = await LNUX.arquivos.abrir({ titulo: "Importar personagem (ZIP, .7z, .rar, .vrm ou .model3.json)", aceitar: LNUX.ponte.disponivel ? ".zip,.7z,.rar,.vrm,.json" : ".zip,.7z,.rar,.vrm" });
         if (!a) return;
         if (/\.json$/i.test(a.nome)) {
           if (a.origem !== "ponte") throw new Error("Pelo navegador, escolha o ZIP ou use Importar pasta.");
@@ -742,11 +742,14 @@
     if (!r || !palco3d || !palco3d.vrm) return;
     const oc = C.ocultasAoAbrir(palco3d.pecas, r);
     for (const pc of palco3d.pecas) palco3d.mostrarPeca(pc.nome, !oc.has(pc.nome));
+    if (C.efeitos) for (const a of palco3d.texturaveis.values()) C.efeitos.voltar(palco3d.vrm.scene, a);
     for (const n of palco3d.texturaveis.keys()) palco3d.voltarTextura(n);
     for (const [n, b] of Object.entries(r.texturas || {})) await palco3d.trocarTextura(n, b).catch((e) => console.warn("textura", n, e));
+    if (C.efeitos) C.efeitos.aplicarTodos(palco3d.vrm.scene, palco3d.texturaveis, r.shaders);
   }
   const ctxEditor = {
     listar: () => C.listarPersonagens(),
+    abrirShaders: () => abrirShaders(),
     /** A personagem que a pessoa usa agora (no jogo, fora da sala: a escolhida para entrar). */
     atualId: () => (jogando() && !(sala && sala.dentro) ? pref("sala-avatar", "") || (atual && atual.id) : atual && atual.id) || "",
     ler: async (id) => (atual && atual.id === id ? atual : C.lerPersonagem(id)),
@@ -775,7 +778,7 @@
       return arqs.length > 0;
     },
     async guardarTexturas(p) {
-      const arqs = await LNUX.arquivos.abrir({ titulo: C.t("Texturas (um ZIP de roupa do VRoid ou imagens)"), aceitar: ".zip,.7z,image/*", multiplos: true });
+      const arqs = await LNUX.arquivos.abrir({ titulo: C.t("Texturas (um ZIP de roupa do VRoid ou imagens)"), aceitar: ".zip,.7z,.rar,image/*", multiplos: true });
       if (!arqs.length) return false;
       const mapa = new Map();
       for (const a of arqs) {
@@ -887,34 +890,35 @@
     },
   };
   /** Personagem › Shaders do Unity: a biblioteca de shaders (carregar .shader ou o .unitypackage deles, ver, tirar). */
+  /** O efeito de um shader da biblioteca, para mostrar ("cristal", "látex"...). */
+  const efeitoDe = (s) => ({ latex: C.t("látex"), cristal: C.t("cristal"), fantasma: C.t("fantasma"), olhos: C.t("olhos animados") })[s.efeito] || "";
   async function abrirShaders() {
     const lista = el("div", { class: "ajustes", id: "lista-shaders", style: { maxHeight: "45vh", overflow: "auto" } });
     const familias = { toon: "desenho (MToon)", pbr: "realista (PBR)", unlit: "sem luz", desconhecido: "não reconhecido (fica no estilo VRoid)" };
     const desenhar = async () => {
       const l = await C.shaders.lista();
       lista.replaceChildren(...(l.length ? l.map((s) => el("div", { class: "linha", style: { justifyContent: "space-between", gap: "8px" } },
-        el("span", {}, el("b", { translate: "no" }, s.nome), el("span", { class: "fraco pequeno" }, ` · ${C.t(familias[s.familia] || s.familia)} · ${s.props.length} ${C.t("propriedades")}`)),
+        el("span", {}, el("b", { translate: "no" }, C.shaders.nomeCurto(s.nome)), el("span", { class: "fraco pequeno" }, ` · ${C.t(familias[s.familia] || s.familia)}${efeitoDe(s) ? " · " + C.t("efeito: {e}", { e: efeitoDe(s) }) : ""} · ${s.props.length} ${C.t("propriedades")}`)),
         el("button", { type: "button", class: "lnux-botao pequeno", onclick: async () => { await C.shaders.apagar(s.guid || "nome:" + s.nome); desenhar(); } }, C.t("Tirar")))) : [el("p", { class: "fraco", style: { margin: 0 } }, C.t("Nenhum shader carregado ainda."))]));
     };
     const carregar = async () => {
-      const arqs = await LNUX.arquivos.abrir({ titulo: C.t("Shaders do Unity (.shader ou .unitypackage)"), aceitar: ".shader,.unitypackage,.zip,.7z", multiplos: true });
+      const arqs = await LNUX.arquivos.abrir({ titulo: C.t("Shaders do Unity (.shader, .unitypackage, ZIP, .7z ou .rar)"), aceitar: ".shader,.unitypackage,.zip,.7z,.rar", multiplos: true });
       if (!arqs.length) return;
-      const mapa = new Map();
-      for (const a of arqs) {
-        const b = await a.blob();
-        if (/\.unitypackage$/i.test(a.nome)) { const p = await C.lerUnityPackage(b); for (const [n, x] of p) mapa.set(n, x); mapa.guids = new Map([...(mapa.guids || []), ...p.guids]); mapa.metas = new Map([...(mapa.metas || []), ...p.metas]); }
-        else if (C.ehPacote(a.nome)) { for (const [n, x] of await C.pacoteDoZip(b)) mapa.set(n, x); }
-        else mapa.set(a.nome, b);
-      }
+      // (os pacotes podem vir um dentro do outro: o .unitypackage dentro do ZIP ou do .rar)
+      const lista = [];
+      for (const a of arqs) lista.push({ nome: a.nome, blob: await a.blob() });
+      const mapa = await C.shaders.abrirArquivos(lista);
       const r = await C.shaders.carregar(mapa);
-      LNUX.aviso(C.t("Shaders: {novos} novo(s), {atualizados} atualizado(s){ignorados}.", { novos: r.novos, atualizados: r.atualizados, ignorados: r.ignorados ? C.t(", {n} sem nome (ignorados)", { n: r.ignorados }) : "" }), r.novos + r.atualizados ? "ok" : "alerta");
+      const nenhum = !(r.novos + r.atualizados);
+      LNUX.aviso(C.t("Shaders: {novos} novo(s), {atualizados} atualizado(s){ignorados}.", { novos: r.novos, atualizados: r.atualizados, ignorados: r.ignorados ? C.t(", {n} sem nome (ignorados)", { n: r.ignorados }) : "" }) +
+        (nenhum ? " " + C.t("Nenhum .shader dentro do que foi escolhido.") : "") + (mapa.avisos.length ? " " + mapa.avisos.join(" ") : ""), nenhum ? "alerta" : "ok", 9000);
       desenhar();
     };
     await desenhar();
     await LNUX.dialogo({ titulo: "Shaders do Unity", largo: true,
       corpo: el("div", { class: "ajustes" },
         el("p", { style: { margin: 0 } }, "Os materiais dos avatares do Unity apontam para um shader. Com ele conhecido, a conversão leva o que ele quer dizer: a cor da sombra, o brilho na borda, o contorno e o relevo (shaders de desenho: Poiyomi, lilToon, UTS...) ou o metal e a rugosidade (realistas: Standard, Rero Standard...)."),
-        el("p", { class: "fraco pequeno", style: { margin: 0 } }, "Quando o shader vem no pacote do avatar, ele já é usado. Carregue aqui os que o avatar usa mas não traz (o .shader ou o .unitypackage deles): ficam guardados neste aparelho para os próximos avatares. Só o nome e as propriedades são lidos — o código do shader não roda no navegador."),
+        el("p", { class: "fraco pequeno", style: { margin: 0 } }, "Quando o shader vem no pacote do avatar, ele já é usado. Carregue aqui os que o avatar usa mas não traz (o .shader, o .unitypackage, ou o ZIP, .7z ou .rar com eles): ficam guardados neste aparelho para os próximos avatares e aparecem no Editor de personagem, para aplicar em cada peça (látex, cristal, fantasma, desenho...). Só o nome e as propriedades são lidos — o código do shader não roda no navegador."),
         el("div", { class: "linha" }, el("button", { type: "button", class: "lnux-botao primario", id: "carregar-shaders", onclick: () => carregar().catch(LNUX.erro) }, C.t("Carregar shaders..."))),
         lista),
       botoes: [{ rotulo: "Fechar", primario: true, valor: true }] });
@@ -1083,7 +1087,7 @@
   }
   LNUX.soltarArquivos(palcoArea, async (arqs) => {
     const noPalco3D = !!(atual && atual.tipo === "vrm");
-    let a = arqs.find((x) => /\.(zip|7z|vrm)$/i.test(x.nome));
+    let a = arqs.find((x) => /\.(zip|7z|rar|vrm)$/i.test(x.nome));
     const outros = arqs.filter((x) => /\.(vrma|bvh|unitypackage|vrcw)$/i.test(x.nome) || C.conversor.MODELO.test(x.nome));
     // um pacote do Unity: se tem cara de avatar (ou não há personagem 3D aberta para ele ser cenário), vira personagem
     const pacote = !a && arqs.find((x) => /\.unitypackage$/i.test(x.nome));
@@ -1214,7 +1218,7 @@
     },
     async arquivoDoAparelho(tipo) {
       if (tipo === "personagem") {
-        const [a] = await LNUX.arquivos.abrir({ titulo: "Personagem para publicar (.vrm, ou ZIP ou .7z com o .vrm)", aceitar: ".vrm,.zip,.7z" });
+        const [a] = await LNUX.arquivos.abrir({ titulo: "Personagem para publicar (.vrm, ou ZIP, .7z ou .rar com o .vrm)", aceitar: ".vrm,.zip,.7z,.rar" });
         if (!a) return null;
         const r = await pacoteDoArquivo(a.nome, await a.blob());
         if (r.converter) throw new Error(C.t("Converta o avatar primeiro na página Conversão (o .vrm que sai de lá é o que vai para a loja)."));
@@ -1899,7 +1903,7 @@
   function minhaAparencia() {
     if (!atual || atual.tipo !== "vrm" || !palco3d.vrm) return null;
     const r = roupaAtual();
-    return { avatar: r && !ehBoneco(atual.id) ? r.blob : null, ajuste: palco3d.ajuste || null, ocultas: palco3d.pecasOcultas(), texturas: (r && r.texturas) || {} };
+    return { avatar: r && !ehBoneco(atual.id) ? r.blob : null, ajuste: palco3d.ajuste || null, ocultas: palco3d.pecasOcultas(), texturas: (r && r.texturas) || {}, shaders: (r && r.shaders) || {} };
   }
   /** O .vrm da minha personagem (a roupa que estou usando), que vai para as outras pessoas da sala. */
   function avatarParaOsOutros() {

@@ -172,7 +172,7 @@
       };
       painelAtual = { definirArquivos: (l) => definir(l).catch(LNUX.erro) };
       const escolher = el("button", { type: "button", class: "lnux-botao", id: "roupa-escolher", onclick: async () => {
-        const a = await LNUX.arquivos.abrir({ titulo: t("Roupa ou acessório (.fbx, .glb, ZIP, .7z ou .unitypackage)"), aceitar: ".fbx,.glb,.gltf,.zip,.7z,.unitypackage", multiplos: true });
+        const a = await LNUX.arquivos.abrir({ titulo: t("Roupa ou acessório (.fbx, .glb, ZIP, .7z, .rar ou .unitypackage)"), aceitar: ".fbx,.glb,.gltf,.zip,.7z,.rar,.unitypackage", multiplos: true });
         if (a && a.length) await definir(a);
       } }, t("Escolher arquivo..."));
       lado.replaceChildren(el("div", { class: "conversao-painel", "data-tipo": "roupa" },
@@ -257,8 +257,8 @@
       let arquivos = [];
       const nomeArq = el("span", { class: "conversao-arquivo-nome" }, t("Nenhum arquivo escolhido"));
       const escolher = el("button", { type: "button", class: "lnux-botao", id: "conversao-escolher", onclick: async () => {
-        const a = await LNUX.arquivos.abrir({ titulo: avatar ? t("Avatar para converter (.unitypackage, .fbx, .glb, .blend, .vrm, ZIP ou .7z)") : t("Mapa para converter (.unitypackage, .blend, .fbx, .obj, .glb, ZIP, .7z...)"),
-          aceitar: avatar ? ".unitypackage,.fbx,.glb,.gltf,.blend,.vrm,.zip,.7z" : C.conversor.ACEITAR, multiplos: !avatar });
+        const a = await LNUX.arquivos.abrir({ titulo: avatar ? t("Avatar para converter (.unitypackage, .fbx, .glb, .blend, .vrm, ZIP, .7z ou .rar)") : t("Mapa para converter (.unitypackage, .blend, .fbx, .obj, .glb, ZIP, .7z, .rar...)"),
+          aceitar: avatar ? ".unitypackage,.fbx,.glb,.gltf,.blend,.vrm,.zip,.7z,.rar" : C.conversor.ACEITAR, multiplos: !avatar });
         if (a && a.length) definirArquivos(a);
       } }, t("Escolher arquivo..."));
       const definirArquivos = (a) => { arquivos = a; nomeArq.textContent = a.map((x) => x.nome).join(", "); converter.disabled = false; };
@@ -314,7 +314,7 @@
         } else {
           const entrada = new Map();
           for (const a of arquivos) entrada.set(a.nome, await a.blob());
-          const nome = LNUX.nomeSemExtensao((arquivos.find((a) => C.conversor.MODELO.test(a.nome) || /\.(zip|7z|unitypackage)$/i.test(a.nome)) || arquivos[0]).nome);
+          const nome = LNUX.nomeSemExtensao((arquivos.find((a) => C.conversor.MODELO.test(a.nome) || /\.(zip|7z|rar|unitypackage)$/i.test(a.nome)) || arquivos[0]).nome);
           const r = await ctx.converterMapa(entrada, nome);
           if (!r) { converter.disabled = false; return; }
           await mostrarMapa(r);
