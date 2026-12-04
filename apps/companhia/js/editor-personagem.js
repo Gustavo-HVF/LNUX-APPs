@@ -208,7 +208,7 @@
         const linhasAjuste = CONTROLES.map(([chave, rotulo, min, max, passo, , unidade, deValor, paraValor]) => {
           const atual = paraValor(ajusteDe(pc.nome)[chave]);
           const saida = el("output", { class: "editor-ajuste-valor" }, (chave === "escala" ? "" : atual > 0 ? "+" : "") + atual + unidade);
-          const i = el("input", { type: "range", min, max, step: passo, value: atual, "data-ajuste": chave, "data-peca": pc.nome, "aria-label": t("{o} de {p}", { o: rotulo, p: nomeBonito(pc.nome) }) });
+          const i = el("input", { type: "range", min, max, step: passo, value: atual, "data-ajuste": chave, "data-ajuste-peca": pc.nome, "aria-label": t("{o} de {p}", { o: rotulo, p: nomeBonito(pc.nome) }) });
           i.addEventListener("input", () => {
             const v = +i.value;
             ajustes[pc.nome] = { ...ajusteDe(pc.nome), [chave]: deValor(v) };

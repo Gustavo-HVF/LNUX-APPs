@@ -120,7 +120,7 @@ const ok = (c, m) => { if (c) { passos++; console.log("  ✔ " + m); } else { er
     await pagina.click('.webc-quadrado[data-quadrado="editor"]');
     await pagina.waitForSelector(".editor-categoria", { timeout: 60000 });
     await pagina.click('.editor-categoria[data-categoria="corpo"]');
-    await pagina.waitForSelector('.editor-ajustes input[data-peca="Body"][data-ajuste="folga"]', { state: "attached" });
+    await pagina.waitForSelector('.editor-ajustes input[data-ajuste-peca="Body"][data-ajuste="folga"]', { state: "attached" });
     const editor = (f, a) => ev(`(() => { const e = document.querySelector(".editor-personagem").editor; return (${f})(e, ${JSON.stringify(a)}); })()`);
     const medir = () => editor((e) => {
       const pc = e.pecas().find((p) => p.nome === "Body"), b = new THREE.Box3();
@@ -129,9 +129,9 @@ const ok = (c, m) => { if (c) { passos++; console.log("  ✔ " + m); } else { er
       return { min: b.min.toArray(), max: b.max.toArray() };
     });
     const antes = await medir();
-    await pagina.click('.editor-ajustes:has(input[data-peca="Body"]) summary');
+    await pagina.click('.editor-ajustes:has(input[data-ajuste-peca="Body"]) summary');
     const mexer = async (chave, valor) => {
-      await pagina.$eval(`.editor-ajustes input[data-peca="Body"][data-ajuste="${chave}"]`, (i, v) => { i.value = v; i.dispatchEvent(new Event("input", { bubbles: true })); }, valor);
+      await pagina.$eval(`.editor-ajustes input[data-ajuste-peca="Body"][data-ajuste="${chave}"]`, (i, v) => { i.value = v; i.dispatchEvent(new Event("input", { bubbles: true })); }, valor);
     };
     await mexer("folga", 10);
     const folga = await medir();
@@ -143,7 +143,7 @@ const ok = (c, m) => { if (c) { passos++; console.log("  ✔ " + m); } else { er
     const alt = (b) => b.max[1] - b.min[1];
     ok(Math.abs(alt(depois) / alt(antes) - 1.1) < 0.01 && Math.abs((depois.max[1] + depois.min[1]) / 2 - (antes.max[1] + antes.min[1]) / 2 - 0.05) < 0.003,
       `Tamanho 110% e Altura +5 cm: ${alt(antes).toFixed(3)} → ${alt(depois).toFixed(3)} m, o meio sobe ${(((depois.max[1] + depois.min[1]) - (antes.max[1] + antes.min[1])) / 2).toFixed(3)} m`);
-    const valor = await pagina.$eval('.editor-ajustes input[data-peca="Body"][data-ajuste="escala"]', (i) => i.parentElement.querySelector("output").textContent);
+    const valor = await pagina.$eval('.editor-ajustes input[data-ajuste-peca="Body"][data-ajuste="escala"]', (i) => i.parentElement.querySelector("output").textContent);
     ok(valor === "110%", `o valor aparece ao lado do controle (${valor})`);
     await pagina.screenshot({ path: path.join(FOTOS, "companhia-roupa-ajuste.png") });
     await pagina.click('.conversao-painel button.primario:text-is("Salvar")');
@@ -151,9 +151,9 @@ const ok = (c, m) => { if (c) { passos++; console.log("  ✔ " + m); } else { er
     const guardado = await ev(async () => { const l = await C.listarPersonagens(), p = await C.lerPersonagem(l[l.length - 1].id), r = p.roupas.find((x) => x.id === p.roupaAtual) || p.roupas[0]; return r.ajustesPecas.Body; });
     ok(Math.abs(guardado.escala - 1.1) < 1e-6 && Math.abs(guardado.y - 0.05) < 1e-6 && guardado.folga === 0, `Salvar guarda o ajuste da peça na personagem: ${JSON.stringify(guardado)}`);
     // voltar ao original (o painel foi redesenhado ao salvar: o resumo diz que a peça está ajustada)
-    ok(/ajustada/.test(await pagina.innerText('.editor-ajustes:has(input[data-peca="Body"]) summary')), "o resumo da peça diz que ela está ajustada");
-    await pagina.click('.editor-ajustes:has(input[data-peca="Body"]) summary');
-    await pagina.click('.editor-ajustes:has(input[data-peca="Body"]) button:text-is("Voltar ao original")');
+    ok(/ajustada/.test(await pagina.innerText('.editor-ajustes:has(input[data-ajuste-peca="Body"]) summary')), "o resumo da peça diz que ela está ajustada");
+    await pagina.click('.editor-ajustes:has(input[data-ajuste-peca="Body"]) summary');
+    await pagina.click('.editor-ajustes:has(input[data-ajuste-peca="Body"]) button:text-is("Voltar ao original")');
     const volta = await medir();
     ok(volta.min.every((v, k) => Math.abs(v - antes.min[k]) < 1e-5) && volta.max.every((v, k) => Math.abs(v - antes.max[k]) < 1e-5), "\"Voltar ao original\" põe a peça como veio no arquivo");
     // a função direto: o ajuste limpo (nos limites) e uma peça por material (VRoid)

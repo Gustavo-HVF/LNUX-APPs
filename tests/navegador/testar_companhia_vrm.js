@@ -167,7 +167,7 @@ function zip(arquivos) {
     await pagina.waitForFunction((n) => window.Companhia.palco.pecas.find((x) => x.nome === n).materiais.every((m) => m.visible === false), peca, { timeout: 10000 });
     ok(true, `esconder a peça "${peca}" no editor (a prévia e, ao salvar, a personagem)`);
     await linhaPeca(peca).locator("input[type=checkbox]").check();
-    await linhaPeca(peca).locator("summary").click();
+    await linhaPeca(peca).locator(".editor-texturas:not(.editor-ajustes) > summary").click(); // (a outra é a do Tamanho e lugar)
     const [escTex] = await Promise.all([pagina.waitForEvent("filechooser"), linhaPeca(peca).locator("select:not(.editor-shader)").selectOption("arquivo").then(() => pagina.click('.lnux-dialogo:last-of-type footer button:text-is("Escolher pelo navegador...")'))]);
     await escTex.setFiles(vermelho);
     await esperar(300);
