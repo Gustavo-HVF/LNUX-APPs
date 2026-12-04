@@ -742,6 +742,7 @@
     if (!r || !palco3d || !palco3d.vrm) return;
     const oc = C.ocultasAoAbrir(palco3d.pecas, r);
     for (const pc of palco3d.pecas) palco3d.mostrarPeca(pc.nome, !oc.has(pc.nome));
+    palco3d.ajustarPecas(r.ajustesPecas);
     if (C.efeitos) for (const a of palco3d.texturaveis.values()) C.efeitos.voltar(palco3d.vrm.scene, a);
     for (const n of palco3d.texturaveis.keys()) palco3d.voltarTextura(n);
     for (const [n, b] of Object.entries(r.texturas || {})) await palco3d.trocarTextura(n, b).catch((e) => console.warn("textura", n, e));
@@ -1915,7 +1916,7 @@
   function minhaAparencia() {
     if (!atual || atual.tipo !== "vrm" || !palco3d.vrm) return null;
     const r = roupaAtual();
-    return { avatar: r && !ehBoneco(atual.id) ? r.blob : null, ajuste: palco3d.ajuste || null, ocultas: palco3d.pecasOcultas(), texturas: (r && r.texturas) || {}, shaders: (r && r.shaders) || {} };
+    return { avatar: r && !ehBoneco(atual.id) ? r.blob : null, ajuste: palco3d.ajuste || null, ocultas: palco3d.pecasOcultas(), texturas: (r && r.texturas) || {}, shaders: (r && r.shaders) || {}, pecas: (r && r.ajustesPecas) || {} };
   }
   /** O .vrm da minha personagem (a roupa que estou usando), que vai para as outras pessoas da sala. */
   function avatarParaOsOutros() {

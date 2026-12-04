@@ -1326,6 +1326,10 @@ html[data-webc="site"] .mira-item { display: none; }
 .editor-texturas[open] { display: grid; gap: 6px; }
 .editor-textura { display: grid; gap: 2px; }
 .editor-dica { margin: 0; font-size: .85rem; opacity: .7; }
+.editor-ajuste { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 8px; }
+.editor-ajuste small { grid-column: 1 / -1; }
+.editor-ajuste input[type="range"] { width: 100%; min-width: 0; }
+.editor-ajuste-valor { font-size: .85rem; font-variant-numeric: tabular-nums; min-width: 5.5ch; text-align: right; }
 @media (max-width: 420px) { .editor-categorias { gap: 10px; } }
 
 /* ══ IA em destaque, o visual e as animações (motion) ═══════════════════════════════════════════

@@ -10,7 +10,8 @@
  *   └──────────────────────────────────────────────────────────────┘
  * Um avatar convertido do Unity costuma trazer tudo o que o autor fez: vários cabelos, roupas e acessórios. Cada parte
  * abre um painel (com o X para voltar) com as peças dela: ligar e desligar, e trocar a textura (as outras cores e
- * tons de pele que vieram no pacote, ou uma imagem). A prévia muda na hora; "Salvar" vale para a personagem (e para
+ * tons de pele que vieram no pacote, ou uma imagem) e ajustar o tamanho, a folga e o lugar (uma roupa que entra no
+ * corpo). A prévia muda na hora; "Salvar" vale para a personagem (e para
  * quem a vê na sala). As peças que o autor deixou desligadas no Unity começam escondidas (js/avatar.js guarda quais).
  * As peças: C.pecasDoModelo (js/vrm.js). Quem lê e grava a personagem: o app, pelo ctx (listar, atualId, ler, salvar,
  * usar, adicionarVersao, guardarTexturas).
@@ -48,7 +49,7 @@
     const previa = new C.PreviaConversao(quadro);
     let fechado = false;
     // o que está sendo editado: a personagem, a versão (roupa = um .vrm), as peças escondidas e as texturas trocadas
-    let p = null, roupa = null, pecas = [], texturaveis = new Map(), ocultas = new Set(), texturas = {}, shaders = {}, biblioteca = [], mudou = false, carregando = 0;
+    let p = null, roupa = null, pecas = [], texturaveis = new Map(), ocultas = new Set(), texturas = {}, shaders = {}, ajustes = {}, biblioteca = [], mudou = false, carregando = 0;
     const cena = () => previa.gltf && previa.gltf.scene;
     const variacoes = () => (p && p.variacoes) || [];
 
@@ -83,6 +84,9 @@
       ocultas = C.ocultasAoAbrir(pecas, roupa);
       texturas = { ...(roupa.texturas || {}) };
       for (const pc of pecas) C.mostrarPecaEm(pc, !ocultas.has(pc.nome));
+      // o tamanho e o lugar de cada peça (Ajustar ao corpo)
+      ajustes = { ...(roupa.ajustesPecas || {}) };
+      C.ajustarPecasEm(pecas, ajustes, cena());
       for (const [n, blob] of Object.entries(texturas)) { const a = texturaveis.get(n); if (a) await C.trocarTexturaEm(a, blob).catch(() => {}); }
       // os efeitos de shader guardados (js/efeitos.js) e os shaders da biblioteca (para escolher)
       shaders = { ...(roupa.shaders || {}) };
@@ -184,6 +188,46 @@
         sel.addEventListener("change", () => { escolherShader(nome, sel.value).then((id) => { if (id !== sel.value && !sel.value.startsWith("lib:")) sel.value = id; }).catch(LNUX.erro); });
         return sel;
       };
+      /** Ajustar ao corpo: o tamanho, a folga (afasta do corpo) e o lugar da peça, com a prévia na hora. */
+      const CONTROLES = [
+        ["escala", t("Tamanho"), 70, 140, 1, 100, "%", (v) => v / 100, (a) => Math.round(a * 100)],
+        ["folga", t("Folga (afasta do corpo)"), -20, 50, 1, 1000, " mm", (v) => v / 1000, (a) => Math.round(a * 1000)],
+        ["y", t("Altura"), -20, 20, 0.5, 100, " cm", (v) => v / 100, (a) => Math.round(a * 200) / 2],
+        ["z", t("Frente / trás"), -20, 20, 0.5, 100, " cm", (v) => v / 100, (a) => Math.round(a * 200) / 2],
+        ["x", t("Lados"), -20, 20, 0.5, 100, " cm", (v) => v / 100, (a) => Math.round(a * 200) / 2],
+      ];
+      const ajusteDe = (nome) => ({ escala: 1, folga: 0, x: 0, y: 0, z: 0, ...(ajustes[nome] || {}) });
+      const controlesDeAjuste = (pc) => {
+        const saidas = [], entradas = [];
+        const aplicar = () => {
+          const a = C.limparAjustePeca(ajusteDe(pc.nome));
+          if (a) ajustes[pc.nome] = a; else delete ajustes[pc.nome];
+          C.ajustarPecaEm(pc, a, cena());
+          marcar();
+        };
+        const linhasAjuste = CONTROLES.map(([chave, rotulo, min, max, passo, , unidade, deValor, paraValor]) => {
+          const atual = paraValor(ajusteDe(pc.nome)[chave]);
+          const saida = el("output", { class: "editor-ajuste-valor" }, (chave === "escala" ? "" : atual > 0 ? "+" : "") + atual + unidade);
+          const i = el("input", { type: "range", min, max, step: passo, value: atual, "data-ajuste": chave, "data-peca": pc.nome, "aria-label": t("{o} de {p}", { o: rotulo, p: nomeBonito(pc.nome) }) });
+          i.addEventListener("input", () => {
+            const v = +i.value;
+            ajustes[pc.nome] = { ...ajusteDe(pc.nome), [chave]: deValor(v) };
+            saida.textContent = (chave === "escala" ? "" : v > 0 ? "+" : "") + v + unidade;
+            aplicar();
+          });
+          saidas.push(saida); entradas.push(i);
+          return el("label", { class: "editor-ajuste" }, el("small", {}, rotulo), i, saida);
+        });
+        const zerar = el("button", { type: "button", class: "lnux-botao pequeno", onclick: () => {
+          delete ajustes[pc.nome];
+          CONTROLES.forEach(([chave, , , , , , unidade, , paraValor], k) => { const v = paraValor(chave === "escala" ? 1 : 0); entradas[k].value = v; saidas[k].textContent = v + unidade; });
+          C.ajustarPecaEm(pc, null, cena());
+          marcar();
+        } }, t("Voltar ao original"));
+        return el("details", { class: "editor-texturas editor-ajustes" },
+          el("summary", {}, t("Tamanho e lugar"), ajustes[pc.nome] ? el("span", { class: "editor-tem-efeito" }, " · " + t("ajustada")) : null),
+          ...linhasAjuste, el("div", { class: "conversao-acoes" }, zerar));
+      };
       const linhas = lista.map((pc) => {
         const c = el("input", { type: "checkbox", checked: !ocultas.has(pc.nome), "data-peca": pc.nome });
         c.addEventListener("change", () => { c.checked ? ocultas.delete(pc.nome) : ocultas.add(pc.nome); C.mostrarPecaEm(pc, c.checked); marcar(); });
@@ -197,7 +241,8 @@
         return el("div", { class: "conversao-linha editor-peca" + (pc.padraoOculta ? " padrao-oculta" : "") },
           el("label", { class: "conversao-alternar" }, c, el("span", {}, el("b", {}, nomeBonito(pc.nome)),
             pc.padraoOculta ? el("small", {}, t("desligada pelo autor")) : null)),
-          el("details", { class: "editor-texturas" }, el("summary", {}, t("Textura e shader"), comEfeito ? el("span", { class: "editor-tem-efeito" }, " · " + mats.filter((m) => shaders[m]).map((m) => nomeEfeito(shaders[m]).split(" (")[0]).join(", ")) : null), ...texturasDaPeca));
+          el("details", { class: "editor-texturas" }, el("summary", {}, t("Textura e shader"), comEfeito ? el("span", { class: "editor-tem-efeito" }, " · " + mats.filter((m) => shaders[m]).map((m) => nomeEfeito(shaders[m]).split(" (")[0]).join(", ")) : null), ...texturasDaPeca),
+          cat === "rosto" ? null : controlesDeAjuste(pc));
       });
       const todas = (v) => { for (const pc of lista) { v ? ocultas.delete(pc.nome) : ocultas.add(pc.nome); C.mostrarPecaEm(pc, v); } marcar(); painel(cat); };
       // o mesmo shader em todas as peças desta parte
@@ -214,6 +259,7 @@
           ctx.abrirShaders ? el("button", { type: "button", class: "lnux-botao pequeno", onclick: async () => { await ctx.abrirShaders(); biblioteca = await C.shaders.lista(); painel(cat); } }, t("Biblioteca de shaders...")) : null),
         el("div", { class: "conversao-linhas" }, ...linhas),
         cat === "cabelo" || cat === "roupa" ? el("p", { class: "editor-dica" }, t("Esconder uma peça pode mostrar o corpo sem acabamento embaixo dela.")) : null,
+        cat === "rosto" ? null : el("p", { class: "editor-dica" }, t("Uma peça entrando no corpo? Abra \"Tamanho e lugar\" e aumente a folga ou o tamanho.")),
         el("div", { class: "conversao-acoes" },
           variacoes().length ? null : el("button", { type: "button", class: "lnux-botao", onclick: async () => { if (await ctx.guardarTexturas(p)) painel(cat); } }, t("Guardar texturas para trocar (ZIP ou imagens)...")),
           el("button", { type: "button", class: "lnux-botao primario", onclick: () => salvar().then(() => painel(cat)).catch(LNUX.erro) }, t("Salvar")))));
@@ -227,6 +273,8 @@
       shaders = {};
       for (const n of Object.keys(texturas)) { const a = texturaveis.get(n); if (a) C.voltarTexturaEm(a); }
       texturas = {};
+      ajustes = {};
+      C.ajustarPecasEm(pecas, ajustes, cena());
       marcar();
       ctx.listar().then(principal);
     }
@@ -236,6 +284,7 @@
       roupa.pecasEscolhidas = true; // (daqui em diante vale o que a pessoa escolheu, não o padrão do autor)
       roupa.texturas = { ...texturas };
       roupa.shaders = { ...shaders };
+      roupa.ajustesPecas = Object.fromEntries(Object.entries(ajustes).map(([n, a]) => [n, C.limparAjustePeca(a)]).filter(([, a]) => a));
       const trocouVersao = p.roupaAtual !== roupa.id;
       p.roupaAtual = roupa.id;
       await ctx.salvar(p, { trocouVersao });
@@ -250,7 +299,7 @@
       principal(await ctx.listar());
     }
 
-    caixa.editor = { pecas: () => pecas, ocultas: () => [...ocultas], personagem: () => p, roupa: () => roupa, shaders: () => ({ ...shaders }), cena }; // (para os testes) // (para os testes)
+    caixa.editor = { pecas: () => pecas, ocultas: () => [...ocultas], personagem: () => p, roupa: () => roupa, shaders: () => ({ ...shaders }), ajustes: () => ({ ...ajustes }), cena }; // (para os testes)
     escolherPersonagem(id).catch((e) => { LNUX.erro(e); mensagem(t("Não consegui abrir este avatar.")); });
     return { fechar() { if (fechado) return; fechado = true; previa.fechar(); } };
   };

@@ -356,7 +356,7 @@ function avatarFBX({ texturaDaRoupa = "roupa.png" } = {}) {
   const texto = `; FBX 7.4.0 project file\n; avatar de teste do LNUX-APPs\nFBXHeaderExtension:  {\n\tFBXHeaderVersion: 1003\n\tFBXVersion: 7400\n\tCreator: "teste do LNUX-APPs"\n}\n` +
     `GlobalSettings:  {\n\tVersion: 1000\n\tProperties70:  {\n\t\tP: "UpAxis", "int", "Integer", "",1\n\t\tP: "UnitScaleFactor", "double", "Number", "",1\n\t}\n}\n` +
     `Objects:  {\n${objetos}}\nConnections:  {\n${ligacoes}}\n`;
-  return { fbx: Buffer.from(texto, "utf8"), ossos: ossos.map((o) => o[0]), humano };
+  return { fbx: Buffer.from(texto, "utf8"), ossos: ossos.map((o) => o[0]), esqueleto: ossos, humano }; // (esqueleto: [nome, pai, lugar em metros])
 }
 /**
  * O avatar de teste dentro de um .unitypackage, como os do VRChat: o .fbx com a ficha do Unity (ossos de pessoa e o
