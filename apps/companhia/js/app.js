@@ -745,7 +745,7 @@
     if (C.efeitos) for (const a of palco3d.texturaveis.values()) C.efeitos.voltar(palco3d.vrm.scene, a);
     for (const n of palco3d.texturaveis.keys()) palco3d.voltarTextura(n);
     for (const [n, b] of Object.entries(r.texturas || {})) await palco3d.trocarTextura(n, b).catch((e) => console.warn("textura", n, e));
-    if (C.efeitos) C.efeitos.aplicarTodos(palco3d.vrm.scene, palco3d.texturaveis, r.shaders);
+    if (C.efeitos) { await C.efeitos.preparar(r.shaders); C.efeitos.aplicarTodos(palco3d.vrm.scene, palco3d.texturaveis, r.shaders); }
   }
   const ctxEditor = {
     listar: () => C.listarPersonagens(),
@@ -918,7 +918,7 @@
     await LNUX.dialogo({ titulo: "Shaders do Unity", largo: true,
       corpo: el("div", { class: "ajustes" },
         el("p", { style: { margin: 0 } }, "Os materiais dos avatares do Unity apontam para um shader. Com ele conhecido, a conversão leva o que ele quer dizer: a cor da sombra, o brilho na borda, o contorno e o relevo (shaders de desenho: Poiyomi, lilToon, UTS...) ou o metal e a rugosidade (realistas: Standard, Rero Standard...)."),
-        el("p", { class: "fraco pequeno", style: { margin: 0 } }, "Quando o shader vem no pacote do avatar, ele já é usado. Carregue aqui os que o avatar usa mas não traz (o .shader, o .unitypackage, ou o ZIP, .7z ou .rar com eles): ficam guardados neste aparelho para os próximos avatares e aparecem no Editor de personagem, para aplicar em cada peça (látex, cristal, fantasma, desenho...). Só o nome e as propriedades são lidos — o código do shader não roda no navegador."),
+        el("p", { class: "fraco pequeno", style: { margin: 0 } }, "Quando o shader vem no pacote do avatar, ele já é usado. Carregue aqui os que o avatar usa mas não traz (o .shader, o .unitypackage, ou o ZIP, .7z ou .rar com eles): ficam guardados neste aparelho para os próximos avatares e aparecem no Editor de personagem, para aplicar em cada peça (látex, cristal, fantasma, desenho...). O código do shader também é guardado: no Editor, “rodar o código do shader” traduz ele para o navegador e usa de verdade (quando não dá, fica o efeito parecido)."),
         el("div", { class: "linha" }, el("button", { type: "button", class: "lnux-botao primario", id: "carregar-shaders", onclick: () => carregar().catch(LNUX.erro) }, C.t("Carregar shaders..."))),
         lista),
       botoes: [{ rotulo: "Fechar", primario: true, valor: true }] });

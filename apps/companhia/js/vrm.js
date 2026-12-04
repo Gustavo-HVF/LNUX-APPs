@@ -594,7 +594,7 @@
       for (const peca of this.pecas) if (ocultas.has(peca.nome)) this.mostrarPeca(peca.nome, false);
       for (const [peca, blob] of Object.entries(roupa.texturas || {})) await this.trocarTextura(peca, blob).catch((e) => console.warn("textura", peca, e));
       // os efeitos de shader escolhidos no Editor de personagem (js/efeitos.js)
-      if (C.efeitos) { try { C.efeitos.aplicarTodos(vrm.scene, this.texturaveis, roupa.shaders); } catch (e) { console.warn("efeitos", e); } }
+      if (C.efeitos) { try { await C.efeitos.preparar(roupa.shaders); C.efeitos.aplicarTodos(vrm.scene, this.texturaveis, roupa.shaders); } catch (e) { console.warn("efeitos", e); } }
       // esqueleto: os ossos, as medidas na pose em T, o ajuste guardado e a pose de descanso (braços para baixo)
       this.lerEsqueleto();
       this.definirAjuste(p.esqueleto || null, { medir: false });

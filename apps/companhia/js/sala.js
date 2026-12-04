@@ -195,7 +195,7 @@
       if (alvo) { try { await C.trocarTexturaEm(alvo, blob); } catch (e) { console.warn("sala: textura de " + nome, e); } }
     }
     // os efeitos de shader que a pessoa escolheu (látex, cristal, fantasma...)
-    if (C.efeitos && ap && ap.shaders) { try { C.efeitos.aplicarTodos(av.vrm.scene, av.texturaveis, ap.shaders); } catch (e) { console.warn("sala: efeitos", e); } }
+    if (C.efeitos && ap && ap.shaders) { try { await C.efeitos.preparar(ap.shaders); C.efeitos.aplicarTodos(av.vrm.scene, av.texturaveis, ap.shaders); } catch (e) { console.warn("sala: efeitos", e); } }
     const molas = av.vrm.springBoneManager;
     if (molas) { try { molas.reset(); molas.setInitState(); } catch (e) { /* sem molas */ } }
   }

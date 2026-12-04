@@ -1,7 +1,9 @@
 // Teste dos SHADERS: a biblioteca abre pacotes dentro de pacotes (o .unitypackage num ZIP ou num .rar), o .rar sem
 // compressão (RAR5 e RAR4), os shaders de efeito (cristal, fantasma, látex, olhos) reconhecidos, o decodificador
 // que entende o shader pelo próprio material (um lilToon que não veio no pacote: a sombra, o degrau e o matcap; um
-// cristal: transmissão e arco-íris) e os efeitos aplicados no Editor de personagem. No Chromium.
+// cristal: transmissão e arco-íris), os efeitos aplicados no Editor de personagem e o CÓDIGO dos shaders rodando no
+// navegador (o tradutor de HLSL para GLSL: um vert/frag cheio das manias do HLSL, um surface shader do Amplify com luz
+// própria, e um com geometry shader, que fica com o efeito parecido). No Chromium.
 // Rode com: python3 tests/testar_navegador.py companhia_shaders
 const { chromium } = require("playwright");
 const fs = require("fs");
@@ -19,6 +21,119 @@ let passos = 0;
 const ok = (c, m) => { if (c) { passos++; console.log("  ✔ " + m); } else { erros.push(m); console.log("  ✖ " + m); } };
 const shader = (nome, props) => `Shader "${nome}"\n{\n\tProperties\n\t{\n${props.map((p) => `\t\t${p}("${p}", Float) = 0`).join("\n")}\n\t}\n\tSubShader\n\t{\n\t\tTags{ "Queue" = "Transparent" }\n\t}\n}\n`;
 
+// os shaders com código de verdade (para o tradutor)
+const UNLIT = `Shader "Teste/Unlit HLSL"
+{
+  Properties
+  {
+    _Color ("Cor", Color) = (1,0,0,1)
+    _MainTex ("Textura", 2D) = "white" {}
+    _Quantos ("Quantos", Range(0, 8)) = 3
+    [Toggle] _Liga ("Liga", Float) = 1
+    _Desloc ("Deslocamento", Vector) = (0,0,0,0)
+  }
+  SubShader
+  {
+    Tags { "RenderType"="Opaque" }
+    Pass
+    {
+      Tags { "LightMode"="ForwardBase" }
+      CGPROGRAM
+      #pragma vertex vert
+      #pragma fragment frag
+      #include "UnityCG.cginc"
+      #if UNITY_COISA_QUE_NAO_EXISTE
+        #define EXTRA 1
+      #endif
+      struct appdata { float4 vertex : POSITION; float2 uv : TEXCOORD0; float3 normal : NORMAL; };
+      struct v2f { float4 pos : SV_POSITION; float2 uv : TEXCOORD0; float3 wpos : TEXCOORD1; };
+      sampler2D _MainTex; float4 _MainTex_ST; float4 _Color; float _Quantos; float _Liga; float4 _Desloc;
+      UNITY_DECLARE_DEPTH_TEXTURE(_CameraDepthTexture);
+      struct v2f vert (struct appdata v)
+      {
+        v2f o;
+        o.pos = UnityObjectToClipPos(v.vertex);
+        o.uv = TRANSFORM_TEX(v.uv, _MainTex);
+        o.wpos = mul(unity_ObjectToWorld, v.vertex);
+        return o;
+      }
+      fixed4 frag (v2f i) : SV_Target
+      {
+        float2 uv = i.uv + _Desloc;
+        float3 c = tex2D(_MainTex, uv);
+        float soma = 0;
+        for (int k = 0; k < _Quantos; k++) soma += frac(k * 0.5) % 1;
+        float3x3 m = float3x3(1,0,0, 0,1,0, 0,0,1);
+        c = mul(m, c) * _Color.rgb;
+        bool ligado = _Liga && true;
+        c *= ligado ? 1 : 0.5;
+        float a = AudioLinkData(ALPASS_AUDIOBASS).r * 0;
+        switch (_Liga) { case 1: c += 0; break; default: c *= 0.5; break; }
+        return fixed4(lerp(c, c, saturate(soma * 0)) + a, 1);
+      }
+      ENDCG
+    }
+  }
+}
+`;
+const SUPERFICIE = `Shader "Teste/Superficie Amplify"
+{
+  Properties
+  {
+    _Color ("Cor", Color) = (0,0.6,1,1)
+    _Brilho ("Brilho", Range(0, 1)) = 0.5
+  }
+  SubShader
+  {
+    Tags { "RenderType" = "Opaque" "Queue" = "Geometry+0" }
+    Cull Back
+    CGINCLUDE
+    #include "UnityPBSLighting.cginc"
+    #include "Lighting.cginc"
+    #pragma target 3.0
+    struct Input { float3 worldPos; float3 worldNormal; INTERNAL_DATA };
+    struct SurfaceOutputCustomLightingCustom { half3 Albedo; half3 Normal; half3 Emission; half Metallic; half Smoothness; half Occlusion; half Alpha; Input SurfInput; UnityGIInput GIData; };
+    uniform float4 _Color;
+    uniform float _Brilho;
+    inline half4 LightingStandardCustomLighting( inout SurfaceOutputCustomLightingCustom s, half3 viewDir, UnityGI gi )
+    {
+      UnityGIInput data = s.GIData;
+      Input i = s.SurfInput;
+      half4 c = 0;
+      float3 ase_worldNormal = WorldNormalVector( i, float3( 0, 0, 1 ) );
+      float ndl = saturate( dot( ase_worldNormal, normalize( UnityWorldSpaceLightDir( i.worldPos ) ) ) );
+      c.rgb = _Color.rgb * ( ndl * 0.8 + 0.2 ) + _Brilho * 0;
+      c.a = 1;
+      return c;
+    }
+    inline void LightingStandardCustomLighting_GI( inout SurfaceOutputCustomLightingCustom s, UnityGIInput data, inout UnityGI gi ) { s.GIData = data; }
+    void surf( Input i , inout SurfaceOutputCustomLightingCustom o ) { o.SurfInput = i; o.Normal = float3(0,0,1); }
+    ENDCG
+    CGPROGRAM
+    #pragma surface surf StandardCustomLighting keepalpha fullforwardshadows
+    ENDCG
+  }
+}
+`;
+const GEOMETRIA = `Shader "Teste/Crystal Geometria"
+{
+  Properties { _Color ("Cor", Color) = (1,1,1,1) _Distortion ("Distortion", Float) = 1 _ChromaticAberration ("CA", Float) = 0.2 }
+  SubShader
+  {
+    Pass
+    {
+      CGPROGRAM
+      #pragma vertex vert
+      #pragma geometry geom
+      #pragma fragment frag
+      float4 vert (float4 v : POSITION) : SV_POSITION { return UnityObjectToClipPos(v); }
+      fixed4 frag () : SV_Target { return 1; }
+      ENDCG
+    }
+  }
+}
+`;
+
 (async () => {
   // ── os pacotes de shader, como vêm das lojas ──
   const cristal = unityPackage([{ caminho: "Assets/Crystal/Crystal Shader.shader", dados: shader("Shader Forge/Crystal Shader", ["_BaseColortex", "_ChromaticAberration", "_Distortion", "_Metallic", "_Gloss"]), guid: "c".repeat(32) }]);
@@ -29,6 +144,9 @@ const shader = (nome, props) => `Shader "${nome}"\n{\n\tProperties\n\t{\n${props
   fs.writeFileSync(arqRar5, rarArmazenado([["Ghost Shader.unitypackage", fantasma]], { versao: 5 }));
   fs.writeFileSync(arqRar4, rarArmazenado([["Latex/InstantLatex.unitypackage", latex]], { versao: 4 }));
   fs.writeFileSync(arqRarComp, rarArmazenado([["x.unitypackage", latex]], { versao: 5, comprimido: true }));
+  const arqCodigo = path.join(PASTA, "shaders-codigo.unitypackage");
+  fs.writeFileSync(arqCodigo, unityPackage([{ caminho: "Assets/Teste/Unlit.shader", dados: UNLIT, guid: "a1".repeat(16) }, { caminho: "Assets/Teste/Superficie.shader", dados: SUPERFICIE, guid: "b2".repeat(16) },
+    { caminho: "Assets/Teste/Geometria.shader", dados: GEOMETRIA, guid: "c3".repeat(16) }]));
   // o avatar: o corpo com os valores de um lilToon (o shader não vem no pacote) e o cabelo com os de um cristal
   const arqAvatar = path.join(PASTA, "avatar-shaders.unitypackage");
   fs.writeFileSync(arqAvatar, avatarDoUnity({ materiais: {
@@ -71,6 +189,41 @@ const shader = (nome, props) => `Shader "${nome}"\n{\n\tProperties\n\t{\n${props
     ok(lib.novos === 3 && efeito("Crystal Shader") === "cristal" && efeito("2999") === "fantasma" && efeito("InstantLatex") === "latex",
       `a biblioteca abre o .unitypackage dentro do ZIP e do .rar e reconhece os efeitos: ${lib.lista.map((x) => x[0] + " → " + x[2]).join(", ")}`);
     ok(lib.lista.every((x) => x[3] && x[3].length === 32), "e guarda o guid de cada um (para os materiais que apontam para ele)");
+
+    // ── o código do shader rodando no navegador (o tradutor de HLSL para GLSL) ──
+    const cod = await ev(async (s) => {
+      const blob = new Blob([Uint8Array.from(atob(s), (c) => c.charCodeAt(0))]);
+      await C.prepararVRM(); // (o three.js carrega quando precisa)
+      const r = await C.shaders.carregar(await C.shaders.abrirArquivos([{ nome: "shaders-codigo.unitypackage", blob }]));
+      const T = window.THREE, ren = new T.WebGLRenderer({ preserveDrawingBuffer: true });
+      ren.setSize(32, 32);
+      const saida = {};
+      for (const reg of r.lista.filter((x) => /^Teste\//.test(x.nome))) {
+        const tr = C.shaderUnity.traduzir(reg.codigo);
+        const x = (saida[C.shaders.nomeCurto(reg.nome)] = { guardou: !!reg.codigo, ok: tr.ok, tipo: tr.tipo, erro: tr.erro || "" });
+        if (!tr.ok) continue;
+        const m = C.shaderUnity.criarMaterial(tr, null);
+        x.erro = C.shaderUnity.validar(m, ren);
+        if (x.erro) continue;
+        // desenha uma esfera e lê o meio
+        const cena = new T.Scene(), cam = new T.PerspectiveCamera(40, 1, 0.1, 20);
+        cam.position.set(0, 0, 3);
+        cena.add(new T.Mesh(new T.SphereGeometry(0.8, 24, 12), m));
+        ren.setClearColor(0x000000, 1);
+        ren.render(cena, cam);
+        const gl = ren.getContext(), px = new Uint8Array(4);
+        gl.readPixels(16, 16, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+        x.pixel = [...px];
+        x.uniforms = Object.keys(m.uniforms).filter((n) => /^_(Color|Quantos|Liga|Desloc|Brilho)$/.test(n)).sort().join(",");
+      }
+      ren.dispose();
+      return saida;
+    }, b64(arqCodigo));
+    const un = cod["Unlit HLSL"] || {}, su = cod["Superficie Amplify"] || {}, ge = cod["Crystal Geometria"] || {};
+    ok(un.guardou && un.ok && un.tipo === "vertfrag" && !un.erro, `um vert/frag cheio das manias do HLSL compila no navegador (mul, float3x3, %, switch de float, for com float, bool nas contas, AudioLink, #if sem definição...)${un.erro ? ": " + un.erro : ""}`);
+    ok(un.pixel && un.pixel[0] > 200 && un.pixel[1] < 40 && un.pixel[2] < 40 && un.uniforms === "_Color,_Desloc,_Liga,_Quantos", `e desenha com as Properties dele (a cor vermelha: ${un.pixel})`);
+    ok(su.ok && su.tipo === "surface" && !su.erro && su.pixel && su.pixel[2] > su.pixel[0] + 60 && su.pixel[2] > 60, `um surface shader do Amplify com a luz própria (LightingStandardCustomLighting) roda (azul com luz: ${su.pixel})${su.erro ? ": " + su.erro : ""}`);
+    ok(ge.ok === false && /geometry/.test(ge.erro), `o que o navegador não tem (geometry shader) diz por quê: "${ge.erro}"`);
 
     // ── o decodificador: o shader pelo próprio material ──
     const pelo = await ev(() => {
@@ -153,6 +306,23 @@ const shader = (nome, props) => `Shader "${nome}"\n{\n\tProperties\n\t{\n${props
     await pagina.selectOption("#editor-shader-todas", "desenho");
     const todas = await ev(() => document.querySelector(".editor-personagem").editor.shaders());
     ok(Object.values(todas).length >= 1 && Object.values(todas).every((v) => v === "desenho"), `"Shader em todas as peças" aplica o mesmo efeito em toda a parte (${JSON.stringify(todas)})`);
+
+    // rodar o código do shader na peça (e, quando não dá, o efeito parecido com o aviso)
+    await ev(() => document.querySelectorAll(".editor-texturas").forEach((d) => { d.open = true; }));
+    await ev(() => { window.__avisos = []; const o = LNUX.aviso; LNUX.aviso = (m, ...r) => { window.__avisos.push(m); return o(m, ...r); }; });
+    const opcoes2 = await ev((a) => [...document.querySelector(`.editor-shader[data-alvo="${a}"]`).options].map((o) => o.value + "|" + o.textContent), alvo);
+    const rodar = (n) => (opcoes2.find((o) => o.startsWith("unity:") && o.includes(n)) || "").split("|").slice(0, 2).join("|");
+    ok(rodar("Unlit HLSL") && rodar("Crystal Geometria"), "os shaders com o código guardado têm a opção \"rodar o código do shader\"");
+    await pagina.selectOption(`.editor-shader[data-alvo="${alvo}"]`, rodar("Unlit HLSL"));
+    let ru = null;
+    for (let i = 0; i < 30 && !(ru && ru.tipo === "ShaderMaterial"); i++) { ru = await material(); if (!(ru && ru.tipo === "ShaderMaterial")) await pagina.waitForTimeout(200); }
+    ok(ru && ru.tipo === "ShaderMaterial" && /^unity:/.test(ru.efeito), `rodar o código troca a peça pelo shader traduzido (${ru && ru.tipo})`);
+    await pagina.screenshot({ path: path.join(FOTOS, "companhia-shaders-codigo.png") });
+    await pagina.selectOption(`.editor-shader[data-alvo="${alvo}"]`, rodar("Crystal Geometria"));
+    let rg = null;
+    for (let i = 0; i < 30 && !(rg && rg.efeito === "cristal"); i++) { rg = await material(); if (!(rg && rg.efeito === "cristal")) await pagina.waitForTimeout(200); }
+    const avisos = await ev(() => window.__avisos);
+    ok(rg && rg.efeito === "cristal" && avisos.some((a) => /não roda no navegador/.test(a) && /geometry/.test(a) && /Cristal/.test(a)), `o que não roda fica com o efeito parecido (cristal) e avisa por quê: "${(avisos[0] || "").slice(0, 120)}"`);
     ok(consola.length === 0, "sem erros no console" + (consola.length ? ": " + consola.slice(0, 3).join(" | ") : ""));
   } catch (e) {
     erros.push("exceção: " + (e && e.stack || e));

@@ -1,7 +1,8 @@
 /*
  * Companhia — os shaders do Unity nos avatares convertidos.
  *
- * Um shader do Unity (HLSL/CG) não roda no navegador. O que dá para levar é o que ele quer dizer: cada material (.mat)
+ * Na conversão para VRM, o código do shader do Unity (HLSL/CG) não vai junto (no Editor, js/shader-unity.js roda ele
+ * traduzido). O que dá para levar é o que ele quer dizer: cada material (.mat)
  * aponta para um shader (m_Shader, pelo guid) e guarda os valores dele (cores, números, texturas). Aqui:
  *   - o shader é reconhecido pelo nome ("Shader \"...\"" no .shader, que vem no pacote do avatar ou na biblioteca
  *     carregada pela pessoa) e ganha uma família:
@@ -121,6 +122,26 @@
     }
     return mapa;
   }
+  /** Coloca dentro do código os #include "..." que vêm no mesmo pacote (os .cginc/.hlsl do shader), até 4 níveis. */
+  async function comIncludes(texto, caminho, arquivos, nivel = 0, vistos = new Set()) {
+    if (nivel > 4) return texto;
+    const pasta = caminho.includes("/") ? caminho.replace(/[^/]+$/, "") : "";
+    const nomes = [...arquivos.keys()];
+    const partes = [];
+    let ultimo = 0;
+    for (const m of texto.matchAll(/^\s*#\s*include\s+"([^"]+)"[^\n]*$/gm)) {
+      const pedido = m[1].replace(/\\/g, "/");
+      // relativo à pasta do shader, ou pelo caminho de "Assets/...", ou só pelo nome do arquivo
+      const normal = (p) => { const r = []; for (const x of p.split("/")) { if (x === "..") r.pop(); else if (x && x !== ".") r.push(x); } return r.join("/"); };
+      const achado = nomes.find((n) => n === normal(pasta + pedido)) || nomes.find((n) => n === normal(pedido)) || nomes.find((n) => n.endsWith("/" + pedido.split("/").pop()) && /\.(cginc|hlsl|glslinc)$/i.test(n));
+      if (!achado || vistos.has(achado)) continue;
+      vistos.add(achado);
+      partes.push(texto.slice(ultimo, m.index), "\n// --- " + pedido + "\n", await comIncludes(await arquivos.get(achado).text(), achado, arquivos, nivel + 1, vistos), "\n");
+      ultimo = m.index + m[0].length;
+    }
+    partes.push(texto.slice(ultimo));
+    return partes.join("");
+  }
   async function lista() { try { return (await LNUX.guardado.ler(CHAVE)) || []; } catch (e) { return []; } }
   /**
    * Carrega shaders para a biblioteca. arquivos: Map caminho → Blob (.shader soltos, ou de um .unitypackage, com
@@ -140,7 +161,10 @@
       const meta = arquivos.metas && arquivos.metas.get(c);
       if (!guid && meta) guid = (/guid:\s*([0-9a-f]{32})/.exec(meta) || [])[1] || null;
       const chave = guid || "nome:" + s.nome;
-      const reg = { guid, nome: s.nome, familia: s.familia, efeito: s.efeito, props: s.props, arquivo: c.split("/").pop(), quando: Date.now() };
+      // o código (com os #include que vêm no pacote colocados dentro), para rodar de verdade (js/shader-unity.js)
+      let codigo = null;
+      try { codigo = await comIncludes(await blob.text(), c, arquivos); } catch (e) { codigo = null; }
+      const reg = { guid, nome: s.nome, familia: s.familia, efeito: s.efeito, props: s.props, arquivo: c.split("/").pop(), quando: Date.now(), ...(codigo && codigo.length <= 400000 ? { codigo } : {}) };
       if (porGuid.has(chave)) atualizados++; else novos++;
       porGuid.set(chave, reg);
     }

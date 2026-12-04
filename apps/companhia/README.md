@@ -474,7 +474,9 @@ a vitrine; as miniaturas de personagens tiradas antes disso são refeitas uma ve
     Poiyomi), **desenho com contorno** (a linha em volta), **realista**, **sem luz**, **látex** (brilhante, com reflexo e
     verniz), **cristal** (transparente, com refração e arco-íris), **fantasma** (transparente, desbotado, com a borda
     acesa), **olhos que brilham** (pulsam e mudam de cor) e **neon** — e os **shaders da biblioteca** (*Da biblioteca:
-    Crystal Shader (Cristal)*): cada um aplica o efeito dele. **Shader em todas as peças** põe o mesmo na parte toda;
+    Crystal Shader (Cristal)*): cada um aplica o efeito dele. Os da biblioteca com o código guardado têm também
+    **rodar o código do shader** (*Da biblioteca: Crystal Shader — rodar o código do shader*): o código do shader é
+    traduzido para o navegador e a peça usa o próprio shader (veja *O código dos shaders* abaixo). **Shader em todas as peças** põe o mesmo na parte toda;
     *Biblioteca de shaders...* carrega mais. A prévia muda na hora; **Salvar** guarda na personagem, e quem está na
     sala vê o mesmo. *O do arquivo* volta o material de antes.
 - **Item de roupa do VRoid Studio (`.vroidcustomitem`):** não é uma personagem. Ele guarda ajustes das roupas que
@@ -607,14 +609,30 @@ movimento, andar e salas. Se o pacote já traz um `.vrm`, é ele que entra.
   olhos: `_MatCapTex` do lilToon, `_Matcap` do Poiyomi...), que vai para o matcap do MToon.
   A biblioteca (*Conversão › converter avatar › Biblioteca de shaders... › Carregar shaders...*, ou no Editor de
   personagem) aceita o `.shader`, o `.unitypackage` e os compactados (ZIP, `.7z`, `.rar`) — também um dentro do outro,
-  como vêm das lojas (o `.unitypackage` dentro do ZIP ou do `.rar`). Só o nome e as propriedades são lidos; o código não
-  roda no navegador. Os shaders ficam guardados no aparelho para os próximos avatares e aparecem no **Editor de
-  personagem**, para aplicar em qualquer peça. O resumo diz quais shaders foram traduzidos.
+  como vêm das lojas (o `.unitypackage` dentro do ZIP ou do `.rar`). O nome e as propriedades dizem o efeito; o código
+  (até 400 KB, com os `#include` do próprio pacote) também é guardado, para rodar no Editor. Os shaders ficam guardados
+  no aparelho para os próximos avatares e aparecem no **Editor de personagem**, para aplicar em qualquer peça. O resumo
+  diz quais shaders foram traduzidos.
+- **O código dos shaders** (*rodar o código do shader*, no Editor de personagem): o WEBC traduz o HLSL/CG do Unity
+  para o GLSL do navegador e imita as peças do Unity (as matrizes, `_Time`, a câmera, a luz, a luz ambiente, o reflexo
+  do ambiente `unity_SpecCube0`, a iluminação Standard — GGX, Fresnel, GI — e o **AudioLink**, com uma música de
+  mentira que pulsa sozinha). Roda os **surface shaders** (`#pragma surface`, como os do Amplify Shader Editor, com a
+  luz própria `LightingXxx`) e os de **vértice e fragmento** (Shader Forge e os feitos à mão: a primeira passada que
+  desenha), em personagens com ossos e formas do rosto. As manias do HLSL que o GLSL não aceita são resolvidas: as
+  matrizes escritas por linha, `mul`, `lerp`/`frac`/`fmod`..., o `%` com números quebrados, o vetor maior cortado
+  sozinho (`float3 c = tex2D(...)`), o número virando vetor, `float` como `bool` (`if (_Botao)`, `a ? b : c`),
+  `switch` e `for` com `float`, `#if` com nomes não definidos, `struct` nos parâmetros, as texturas do Unity que não
+  existem aqui (a profundidade e o GrabPass viram cores neutras). Antes de usar, o shader é **compilado de verdade** na
+  placa de vídeo; se não der, a peça fica com o **efeito parecido** e um aviso diz por quê. Testado com Crystal Shader,
+  Ghost Shader, Instant Latex e Audiowave Eyes. **Não rodam**: os gigantes de muitos arquivos e variantes (lilToon,
+  Poiyomi: a passada de verdade fica em outro shader, grande demais para guardar — eles já viram desenho pelo MToon),
+  geometry shader e tessellation (o navegador não tem) e o GrabPass de verdade (o que está atrás da peça).
 - **Escolher os ossos**: quando o esqueleto não é reconhecido (ossos de nomes que não dizem nada, sem a ficha de
   pessoa do Unity), abre a janela *Escolher os ossos*: para cada parte do corpo (quadril, coluna, cabeça, braços,
   pernas...; os obrigatórios com \*), um osso do arquivo, numa lista em árvore. O botão *Escolher os ossos...* do
   resumo também abre a janela para corrigir um reconhecimento errado.
-- **Não vêm**: os efeitos que dependem do código do shader (glitter, dissolve, AudioLink, a rampa), os materiais
+- **Não vêm na conversão**: os efeitos que dependem do código do shader (glitter, dissolve, AudioLink, a rampa: no
+  Editor, *rodar o código do shader* usa o próprio shader), os materiais
   guardados em binário pelo Unity (só os de texto, o padrão), as físicas do
   VRChat (PhysBones, que ficam no prefab, não no modelo), as animações, os menus e as peças ligadas ou desligadas
   pelo prefab.
