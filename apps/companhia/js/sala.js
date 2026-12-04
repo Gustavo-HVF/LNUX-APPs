@@ -652,6 +652,7 @@
         const h = an.nos.hips.position;
         e.qd = [an.noLugar ? 0 : arred(h.x), arred(h.y), an.noLugar ? 0 : arred(h.z)];
         e.ac = String(an.info.nome || "").slice(0, 60);
+        this.poseDoVR(e);
         return e;
       }
       const cap = this.captura;
@@ -661,7 +662,30 @@
         const rosto = p.rastreado && p.rastreado.rosto;
         if (rosto) { e.rosto = {}; for (const n of PRESETS_ROSTO) if (rosto.expr[n] > 0.03) e.rosto[n] = Math.round(rosto.expr[n] * 100) / 100; }
       }
+      this.poseDoVR(e);
       return e;
+    }
+    /**
+     * No VR (js/vr.js): a cabeça, os braços, as mãos e os dedos vão na pose (sem as minhas correções de osso, que os
+     * outros já aplicam); abaixada, vão as pernas e o quanto o quadril desceu.
+     */
+    poseDoVR(e) {
+      const p = this.palco, vr = p.vr;
+      if (!vr || !vr.ativo || !p.vrm) return;
+      e.pose = e.pose || {};
+      const q = (this._qvr = this._qvr || new window.THREE.Quaternion()), qi = (this._qvri = this._qvri || new window.THREE.Quaternion());
+      const nomes = vr.ossosParaSala();
+      for (const n of nomes) {
+        if (!p.pose[n] || !p.nos[n]) continue;
+        q.copy(p.pose[n]);
+        const aj = p.ajusteQ && p.ajusteQ.get(n);
+        if (aj) q.premultiply(qi.copy(aj).invert());
+        e.pose[n] = [arred(q.x), arred(q.y), arred(q.z), arred(q.w)];
+      }
+      if (vr.abaixou && !e.qd) {
+        const a = (p.alturaQuadril || 1) * ((p.vrm.scene && p.vrm.scene.scale.y) || 1);
+        e.qd = [0, arred(-vr.queda / a), 0];
+      }
     }
     /** Manda o que mudou na minha aparência: a roupa (o .vrm), as texturas novas e o ajuste/as peças escondidas. */
     async enviarAparencia() {

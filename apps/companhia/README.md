@@ -798,6 +798,38 @@ personagem; em **Andar pelo cenário** ela anda por ele:
   A captura pela câmera funciona junto: você anda com as teclas e os braços e o rosto seguem a câmera.
 - Rosto / Busto / Corpo voltam ao retrato.
 
+### Óculos de VR (Meta Quest)
+
+O jogo também roda **dentro de um óculos de realidade virtual** (Meta Quest 2, 3, 3S e Pro, e outros com WebXR).
+Abra o site no **navegador do próprio óculos**; dentro do jogo aparece o botão **VR** no canto (ele só aparece
+quando o navegador tem realidade virtual). O site precisa estar em `https://` (ou em `localhost`): o navegador só
+libera o VR em páginas seguras.
+
+- **Visão 360°**: você olha para qualquer lado e a cabeça da personagem segue a sua (a câmera fica nos olhos dela;
+  a cabeça some só para você, como na primeira pessoa). Virando muito a cabeça, ou andando, o corpo vira junto.
+- **Seu tamanho**: a altura dos seus olhos vira a altura dos olhos da personagem (uma personagem pequena vê o mundo
+  de baixo). Jogando sentado, use *Movimento › Recalibrar a altura* em pé uma vez, ou sentado para ficar assim.
+- **Andar de verdade**: dar passos pela sala anda com a personagem (as paredes do mapa seguram); **se abaixar**
+  abaixa a personagem, com as pernas dobrando e os pés no chão.
+- **As mãos**: os controles levam as mãos da personagem (os braços dobram sozinhos, com o cotovelo para baixo); o
+  gatilho fecha o indicador, o aperto (grip) fecha os outros dedos e encostar o polegar nos botões abaixa o
+  polegar. Com o **rastreamento de mãos** do Quest (sem controle), as mãos e os dedos seguem os seus de verdade, e
+  a pinça (polegar no indicador) aperta os botões e pega as coisas.
+- **Controles**: analógico esquerdo anda (para onde a cabeça olha, ou para onde a mão esquerda aponta: *Movimento*)
+  e, apertado, liga o correr; o direito vira 30°, 45° ou suave (voando: para cima sobe, para baixo desce);
+  **A** pula, **X** voa (quem pode voar na sala), **B** abre as ações, **Y** abre o painel. O **aperto** pega um
+  objeto com física do mapa perto da mão; soltar com a mão andando joga. Com um item na mão, o gatilho usa o item.
+- **O painel** (na sua frente, apontando com o raio da mão e apertando o gatilho): *Expressões* (as 9 do jogo),
+  *Ações* (os movimentos dos seus pacotes, como sentar e dançar), *Movimento* (voar, correr sempre, pular, cair como
+  boneco de pano, o jeito de virar e de andar, recalibrar a altura), *Bate-papo* (as últimas mensagens e um
+  teclado: *Enviar* manda para a sala, ou para a personagem no chat bot), *Opções* (os itens da janela Opções;
+  um que abre uma janela da página fecha o VR, para a janela aparecer) e *Sair do VR*.
+- **Na sala**, os outros veem a sua cabeça, os braços, as mãos e os dedos se mexendo (e você abaixada), mesmo sem
+  óculos.
+
+Sem óculos, dá para ver a ideia no computador com uma extensão que imita o WebXR (como a *Immersive Web
+Emulator*). O teste `companhia_vr` usa um óculos de mentira.
+
 ### O céu (skybox do Unity)
 
 No cenário (com um mapa aberto ou andando), o céu pode ser o **céu de um pacote do Unity** no lugar do degradê
@@ -1128,6 +1160,8 @@ js/captura.js      captura de movimento: câmera → MediaPipe (num Worker) → 
 js/movimentos.js   pacotes de movimento: .vrma, .fbx, .bvh, .glb, .anim e .unitypackage viram movimentos que servem em qualquer personagem
 js/animacao-unity.js  o conversor das animações Humanoid do Unity/VRChat (músculos → ossos do VRM) e a leitura do menu do VRChat
 js/menu-radial.js  o menu radial de ações (tecla B): as animações convertidas para usar no jogo
+js/vr.js           o óculos de VR (WebXR, Meta Quest): cabeça 360°, tamanho pela altura, andar e se abaixar de verdade,
+                   mãos e dedos (controles ou mãos de verdade, braços pela IK), os botões e o painel de dentro
 js/gltf.js         o carregador de glTF dos mapas (Draco, Meshopt e o material specular/glossiness das exportações antigas)
 js/mundo.js        cenário (mapas), colisão, andar (W A S D, Espaço), voar (V), onde nascer, câmera em terceira pessoa e controles de toque
 js/luzes.js        as luzes do mapa (do arquivo, as que brilham, pelo nome, as suas), as mais perto acesas e a luz calculada por raios
@@ -1212,6 +1246,7 @@ python3 tests/testar_navegador.py companhia_loja    # loja (publicar, prévia 3D
 python3 tests/testar_navegador.py companhia_contas  # contas: código por e-mail (servidor de e-mail de mentira), perfil
 python3 tests/testar_navegador.py companhia_sketchfab  # Sketchfab de mentira: buscar, licenças, trazer para a loja, mapa com movimento numa sala
 python3 tests/testar_navegador.py companhia_ik  # IK das pernas: um pé no degrau e o outro no piso, a rampa e a opção de desligar
+python3 tests/testar_navegador.py companhia_vr  # o VR com um óculos de mentira: cabeça, tamanho, mãos e dedos, andar, abaixar, painel, bate-papo, mãos de verdade
 ```
 
 O `companhia_sala` abre dois navegadores: um cria a sala com um cenário, o outro entra pelo link, e os dois se
@@ -1240,6 +1275,9 @@ na hora. Se o aparelho tiver o Blender (ou o módulo `bpy`), ele confere também
 - **`.blend` sem o Blender instalado**: o leitor próprio não aplica modificadores nem lê curvas, textos, instâncias
   de coleção e materiais além do Principled simples (veja "Converter mapas"). `.max`, `.c4d` e `.ma/.mb` não abrem:
   exporte desses programas em `.fbx` ou glTF.
+- **No VR**: o corpo segue a cabeça e as mãos (sem rastrear a cintura e os pés: as pernas andam pelo movimento de
+  andar); o painel faz o que o jogo faz, mas as janelas da página (lojas, editores, conversão) abrem fora do VR. Os
+  personagens Live2D (2D) não entram no VR.
 - **Movimentos `.vmd`** (MikuMikuDance) não abrem; converta para `.vrma`, `.fbx` ou `.bvh`. Dos `.anim` do Unity,
   só os Humanoid em texto (os de objetos, rosto ou parâmetros, os comprimidos e os binários ficam de fora).
 - **Captura de movimento**: é de uma câmera só, então a profundidade (um braço para a frente, as pernas) é

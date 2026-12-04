@@ -1361,4 +1361,27 @@
     "Não sei desenhar o céu \"{nome}\".": ["I don't know how to draw the sky \"{nome}\".", "空「{nome}」の描き方がわかりません。"],
     "O céu escolhido não está mais guardado.": ["The selected sky is no longer saved.", "選んだ空はもう保存されていません。"],
   });
+
+  // ── o óculos de VR (js/vr.js) ──────────────────────────────────────
+  Object.assign(C.TEXTOS, {
+    "Entrar no VR (óculos de realidade virtual)": ["Enter VR (virtual reality headset)", "VRに入る（VRヘッドセット）"],
+    "Entrar no VR": ["Enter VR", "VRに入る"], "Sair do VR": ["Exit VR", "VRを出る"],
+    "Abra o jogo com uma personagem 3D para entrar no VR.": ["Open the game with a 3D character to enter VR.", "VRに入るには3Dキャラクターでゲームを開いてください。"],
+    "Este navegador não tem realidade virtual (WebXR). No Meta Quest, abra o site no navegador do óculos.": ["This browser has no virtual reality (WebXR). On Meta Quest, open the site in the headset's browser.", "このブラウザはVR（WebXR）に対応していません。Meta Questではヘッドセットのブラウザでサイトを開いてください。"],
+    "Não deu para entrar no VR: {erro}": ["Couldn't enter VR: {erro}", "VRに入れませんでした: {erro}"],
+    "Altura ajustada.": ["Height adjusted.", "身長を調整しました。"],
+    "Recalibrar a altura (fique em pé)": ["Recalibrate height (stand up)", "身長を再調整（立ってください）"],
+    "Correr sempre": ["Always run", "常に走る"],
+    "Virar: 30°": ["Turn: 30°", "回転: 30°"], "Virar: 45°": ["Turn: 45°", "回転: 45°"], "Virar: suave": ["Turn: smooth", "回転: なめらか"],
+    "Andar para onde a cabeça olha": ["Walk where the head looks", "頭の向きに歩く"],
+    "Andar para onde a mão esquerda aponta": ["Walk where the left hand points", "左手の向きに歩く"],
+    "Analógico esquerdo: andar (apertado: correr) · direito: virar": ["Left stick: walk (pressed: run) · right: turn", "左スティック: 歩く（押し込み: 走る）・右: 回転"],
+    "A: pular · X: voar · B: ações · Y: este painel · aperto: pegar e jogar": ["A: jump · X: fly · B: actions · Y: this panel · grip: grab and throw", "A: ジャンプ・X: 飛ぶ・B: アクション・Y: このパネル・グリップ: つかんで投げる"],
+    "As expressões aparecem dentro do jogo.": ["Expressions show up inside the game.", "表情はゲーム内に表示されます。"],
+    "Nenhum movimento ainda: adicione um pacote em Personagem › Movimentos.": ["No motions yet: add a pack in Character › Motions.", "モーションがまだありません：キャラクター › モーションでパックを追加してください。"],
+    "Nenhuma mensagem ainda.": ["No messages yet.", "まだメッセージはありません。"],
+    "Nada aqui por enquanto.": ["Nothing here for now.", "今のところ何もありません。"],
+    "Maiúsc.": ["Shift", "大文字"],
+    "Essa opção abre uma janela na página: o VR fechou para ela aparecer.": ["This option opens a window on the page: VR was closed so it can show.", "このオプションはページにウィンドウを開きます。表示するためにVRを終了しました。"],
+  });
 })();

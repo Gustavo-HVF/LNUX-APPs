@@ -2124,6 +2124,8 @@
       secoes: secoesDoJogo,
       itens: ctxItens,
     });
+    // o óculos de VR (js/vr.js): o mesmo jogo, com as expressões, as Opções e o bate-papo no painel de dentro
+    if (C.vr) C.vr.ligar({ palco: () => palco3d, jogo: () => jogo, secoes: secoesDoJogo, usarItem: () => ctxItens.usar() });
   }
   /** As seções da janela Opções, com os itens dos menus de sempre (sem a loja: ela fica no site). */
   function secoesDoJogo() {

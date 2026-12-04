@@ -185,10 +185,11 @@
       this.plantas = null;      // as plantas que dobram (js/colisao.js)
       this.temItemNaMao = () => false; // a mochila diz se há um item na mão (aí o E usa o item)
       this.apertouE = 0;
+      this.emVR = false;        // no óculos de VR (js/vr.js): a câmera e a cabeça são as de quem joga
       this.ligarEntradas();
     }
     salvarCfg() { LNUX.preferencia.gravar("companhia.mundo", JSON.stringify(this.cfg)); }
-    get primeira() { return this.andando && this.cfg.camera === "primeira"; }
+    get primeira() { return this.andando && (this.emVR || this.cfg.camera === "primeira"); } // no VR, sempre nos olhos
     get caido() { return !!(this.ragdoll && this.ragdoll.ativo); }
     /** Troca a câmera: terceira → ombro → primeira (ou a pedida). Devolve o modo. */
     trocarCamera(modo) {
@@ -704,6 +705,7 @@
     // ── câmeras: terceira pessoa, no ombro e primeira pessoa ────────
     camera(dt) {
       const T = window.THREE, cam = this.palco.camera, raiz = this.palco.raiz, k = this.cam, esc = this.altura / 1.5;
+      if (this.emVR) { this.esconderCabeca(true); return; } // no VR, a câmera é a cabeça de quem joga (js/vr.js)
       const primeira = this.cfg.camera === "primeira";
       this.esconderCabeca(primeira);
       if (primeira) { this.cameraPrimeira(dt); return; }
