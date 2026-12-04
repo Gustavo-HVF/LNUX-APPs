@@ -143,6 +143,7 @@
    * (pecasPorObjeto). Serve ao palco, ao Editor de personagem e às personagens dos outros na sala.
    */
   C.pecasDoModelo = function (gltf) {
+    C.medirPecasEm(gltf.scene); // (em descanso: para o Tamanho e lugar das peças)
     const porNome = new Map(), extras = (gltf.parser && gltf.parser.json && gltf.parser.json.extras) || {}, convertido = !!(extras.companhia && extras.companhia.convertido);
     if (convertido) { const objs = pecasPorObjeto(gltf, extras); if (objs.length) return objs; }
     gltf.scene.traverse((o) => {
@@ -209,6 +210,131 @@
     if (!peca.originais) return;
     for (const [m, o] of peca.originais) { m.map = o.map; m.shadeMultiplyTexture = o.shade; m.needsUpdate = true; }
     peca.originais = null;
+  };
+
+  // ── O ajuste de uma peça (Editor de personagem › Ajustar ao corpo) ──────
+  // {escala: 1 (o tamanho, em volta do meio da peça), folga: m (cresce para fora, pela normal), x, y, z: m (para o
+  // lado esquerdo da personagem, para cima e para a frente)}. Mexe nos pontos da malha (a pele continua a mesma, então
+  // a peça segue os ossos); os pontos originais ficam guardados para voltar.
+  C.AJUSTE_PECA_LIMITES = { escala: [0.7, 1.4], folga: [-0.02, 0.05], x: [-0.2, 0.2], y: [-0.2, 0.2], z: [-0.2, 0.2] };
+  /** O ajuste limpo (números, nos limites) ou null quando não muda nada. */
+  C.limparAjustePeca = function (a) {
+    if (!a || typeof a !== "object") return null;
+    const L = C.AJUSTE_PECA_LIMITES, num = (k, padrao) => { const v = Number(a[k]); return Number.isFinite(v) ? Math.min(L[k][1], Math.max(L[k][0], v)) : padrao; };
+    const r = { escala: num("escala", 1), folga: num("folga", 0), x: num("x", 0), y: num("y", 0), z: num("z", 0) };
+    return Math.abs(r.escala - 1) < 1e-4 && !r.folga && !r.x && !r.y && !r.z ? null : r;
+  };
+  /**
+   * Dos pontos da malha (como estão no arquivo) para o espaço da personagem (a cena), na pose de descanso. Numa malha
+   * com pele quem diz são os ossos (num avatar convertido os pontos ficam na unidade do arquivo, centímetros, e de
+   * costas; as matrizes dos ossos levam a metros e de frente). Guardado na malha na primeira vez (ao carregar, ainda
+   * em descanso), para não pegar a pose de uma animação.
+   */
+  // (guardados fora do userData: um clone ou o exportador de glTF copiaria como JSON)
+  const PARA_CENA = new WeakMap(), PONTOS_ORIGINAIS = new WeakMap();
+  function paraCena(malha, cena) {
+    const T = window.THREE;
+    if (PARA_CENA.has(malha)) return PARA_CENA.get(malha);
+    const m = new T.Matrix4().copy(cena.matrixWorld).invert().multiply(malha.matrixWorld);
+    if (malha.isSkinnedMesh && malha.skeleton && malha.skeleton.bones[0] && malha.skeleton.boneInverses[0]) {
+      m.multiply(malha.bindMatrixInverse).multiply(malha.skeleton.bones[0].matrixWorld).multiply(malha.skeleton.boneInverses[0]).multiply(malha.bindMatrix);
+    }
+    PARA_CENA.set(malha, m);
+    return m;
+  }
+  C.paraCenaDe = (malha) => PARA_CENA.get(malha) || null;
+  /** Guarda paraCena de todas as malhas (ao carregar o modelo, em descanso). */
+  C.medirPecasEm = function (cena) {
+    if (!cena) return;
+    cena.updateMatrixWorld(true);
+    cena.traverse((o) => { if (o.isMesh && o.geometry) paraCena(o, cena); });
+  };
+  /** As malhas da peça e, em cada uma, os pontos dela (null = todos; num VRoid, só os das partes com o material da peça). */
+  function malhasDaPeca(peca, cena) {
+    const lista = [];
+    const pontosDe = (o) => {
+      const g = o.geometry, mats = [].concat(o.material || []);
+      if (peca.malhas) return null;
+      let faixas = [{ start: 0, count: g.index ? g.index.count : g.attributes.position.count }];
+      if (Array.isArray(o.material) && g.groups.length) faixas = g.groups.filter((x) => peca.materiais.includes(mats[x.materialIndex || 0]));
+      if (faixas.length === 1 && !g.index && faixas[0].start === 0 && faixas[0].count >= g.attributes.position.count) return null;
+      const s = new Set();
+      for (const f of faixas) for (let i = f.start; i < f.start + f.count; i++) s.add(g.index ? g.index.getX(i) : i);
+      return s;
+    };
+    if (peca.malhas) { for (const m of peca.malhas) if (m.geometry && m.geometry.attributes.position) lista.push({ malha: m, pontos: null }); return lista; }
+    if (!cena) return lista;
+    cena.traverse((o) => {
+      if (!o.isMesh || !o.geometry || !o.geometry.attributes.position) return;
+      if (![].concat(o.material || []).some((m) => peca.materiais.includes(m))) return;
+      lista.push({ malha: o, pontos: pontosDe(o) });
+    });
+    return lista;
+  }
+  /**
+   * Ajusta uma peça: o tamanho, a folga e o lugar. ajuste null (ou vazio) volta a peça como veio no arquivo. cena: a
+   * cena do avatar (vrm.scene), que dá a frente da personagem e as peças por material.
+   */
+  C.ajustarPecaEm = function (peca, ajuste, cena) {
+    const T = window.THREE, a = C.limparAjustePeca(ajuste);
+    const lista = malhasDaPeca(peca, cena);
+    if (!lista.length) return false;
+    cena = cena || lista[0].malha.parent;
+    cena.updateMatrixWorld(true);
+    // os pontos originais (guardados no primeiro ajuste; num VRoid a posição é dividida entre as partes: vira uma cópia)
+    for (const x of lista) {
+      const g = x.malha.geometry;
+      if (!PONTOS_ORIGINAIS.has(g)) {
+        if (!a) continue;
+        if (!peca.malhas) g.setAttribute("position", g.attributes.position.clone());
+        PONTOS_ORIGINAIS.set(g, g.attributes.position.array.slice());
+      }
+    }
+    // o meio da peça, no espaço da personagem (a escala cresce em volta dele)
+    const meio = new T.Vector3(), caixa = new T.Box3(), v = new T.Vector3();
+    for (const x of lista) {
+      const g = x.malha.geometry, orig = PONTOS_ORIGINAIS.get(g);
+      if (!orig) continue;
+      x.rel = paraCena(x.malha, cena);
+      const cada = (i) => { v.fromArray(orig, i * 3).applyMatrix4(x.rel); caixa.expandByPoint(v); };
+      if (x.pontos) for (const i of x.pontos) cada(i); else for (let i = 0; i < orig.length / 3; i++) cada(i);
+    }
+    if (!caixa.isEmpty()) caixa.getCenter(meio);
+    // a frente da personagem: a cena gira 180° nos modelos que olham para −Z (C.virarDeFrente)
+    const giro = new T.Quaternion().copy(cena.quaternion).invert();
+    const mover = a ? new T.Vector3(a.x, a.y, a.z).applyQuaternion(giro) : new T.Vector3();
+    const n = new T.Vector3();
+    for (const x of lista) {
+      const g = x.malha.geometry, orig = PONTOS_ORIGINAIS.get(g);
+      if (!orig) continue;
+      const pos = g.attributes.position, nor = g.attributes.normal;
+      if (!a) { pos.array.set(orig); }
+      else {
+        const inv = new T.Matrix4().copy(x.rel).invert(), linear = new T.Matrix3().setFromMatrix4(inv);
+        const c = meio.clone().applyMatrix4(inv), d = mover.clone().applyMatrix3(linear);
+        const k = new T.Vector3().setFromMatrixColumn(x.rel, 0).length() || 1, folga = a.folga / k;
+        const cada = (i) => {
+          v.fromArray(orig, i * 3).sub(c).multiplyScalar(a.escala).add(c);
+          if (folga && nor) v.addScaledVector(n.fromBufferAttribute(nor, i), folga);
+          v.add(d);
+          pos.setXYZ(i, v.x, v.y, v.z);
+        };
+        if (x.pontos) { pos.array.set(orig); for (const i of x.pontos) cada(i); } else for (let i = 0; i < pos.count; i++) cada(i);
+      }
+      pos.needsUpdate = true;
+      g.computeBoundingBox();
+      g.computeBoundingSphere();
+      if (x.malha.isSkinnedMesh) { x.malha.boundingBox = null; x.malha.boundingSphere = null; }
+    }
+    peca.ajuste = a;
+    return true;
+  };
+  /** Aplica os ajustes guardados ({peça: ajuste}) em todas as peças; as que não estão na lista voltam ao original. */
+  C.ajustarPecasEm = function (pecas, ajustes, cena) {
+    for (const pc of pecas || []) {
+      const a = ajustes && ajustes[pc.nome];
+      if (a || pc.ajuste) { try { C.ajustarPecaEm(pc, a || null, cena); } catch (e) { console.warn("ajuste de " + pc.nome, e); } }
+    }
   };
   /**
    * O ajuste do esqueleto pronto para usar: {ajuste (limpo), descanso (pose dos braços), ajusteQ (correção por osso)}.
@@ -592,6 +718,7 @@
       this.texturaveis = C.texturaveisDoModelo(gltf, this.pecas);
       const ocultas = C.ocultasAoAbrir(this.pecas, roupa);
       for (const peca of this.pecas) if (ocultas.has(peca.nome)) this.mostrarPeca(peca.nome, false);
+      if (roupa.ajustesPecas) this.ajustarPecas(roupa.ajustesPecas); // (o tamanho e o lugar de cada peça)
       for (const [peca, blob] of Object.entries(roupa.texturas || {})) await this.trocarTextura(peca, blob).catch((e) => console.warn("textura", peca, e));
       // os efeitos de shader escolhidos no Editor de personagem (js/efeitos.js)
       if (C.efeitos) { try { await C.efeitos.preparar(roupa.shaders); C.efeitos.aplicarTodos(vrm.scene, this.texturaveis, roupa.shaders); } catch (e) { console.warn("efeitos", e); } }
@@ -635,6 +762,8 @@
       return true;
     }
     pecasOcultas() { return this.pecas.filter((x) => !x.visivel).map((x) => x.nome); }
+    /** O tamanho e o lugar das peças ({peça: {escala, folga, x, y, z}}), como no Editor de personagem. */
+    ajustarPecas(ajustes) { if (this.vrm) C.ajustarPecasEm(this.pecas, ajustes || {}, this.vrm.scene); }
     /** Troca a imagem (cor/estampa) de uma peça. As coordenadas de textura do modelo continuam as mesmas. */
     async trocarTextura(nome, blob) {
       const alvo = (this.texturaveis && this.texturaveis.get(nome)) || this.pecas.find((x) => x.nome === nome);

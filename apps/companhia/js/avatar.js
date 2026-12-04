@@ -367,6 +367,308 @@
     return new Blob([cab, texto, new Uint8Array(sobra).fill(0x20), cabBin, ...partes], { type: "model/gltf-binary" });
   }
 
+  // ── As roupas de outros arquivos, vestidas no corpo ───────────────────
+  // Uma roupa do pacote (outro .fbx, feito para este corpo) tem um esqueleto com os mesmos nomes, mas pode vir em outra
+  // escala (outra unidade, a armadura com outra escala no Blender), em outro lugar ou em outra pose (A em vez de T).
+  // Presa nos ossos da personagem com as matrizes do arquivo dela, ela encolhia ou ficava dentro do corpo. Aqui a roupa
+  // é medida pelos ossos: o tamanho e o lugar pelos ossos que batem (o melhor ajuste), e cada ponto segue o osso dele
+  // até o osso da personagem (o lugar e a direção do osso). Depois, os pontos que ainda ficam dentro do corpo saem.
+
+  /** Os pontos de uma malha com pele, no mundo, como o Unity desenha (os ossos × a pose de ligação): {pos, nor, K}. */
+  function pontosComPele(m) {
+    const T = window.THREE, g = m.geometry, pos = g.attributes.position, nor = g.attributes.normal;
+    const idx = g.attributes.skinIndex, peso = g.attributes.skinWeight, ossos = m.skeleton.bones, inv = m.skeleton.boneInverses;
+    if (!idx || !peso) {
+      const p = new Float32Array(pos.count * 3), n = nor ? new Float32Array(pos.count * 3) : null, v = new T.Vector3(), N = new T.Matrix3().getNormalMatrix(m.matrixWorld);
+      for (let i = 0; i < pos.count; i++) { v.fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld).toArray(p, i * 3); if (n) v.fromBufferAttribute(nor, i).applyMatrix3(N).normalize().toArray(n, i * 3); }
+      return { pos: p, nor: n, K: ossos.map(() => m.matrixWorld.clone()) };
+    }
+    const K = ossos.map((b, j) => new T.Matrix4().multiplyMatrices(b.matrixWorld, inv[j]).multiply(m.bindMatrix));
+    const N = K.map((k) => new T.Matrix3().getNormalMatrix(k));
+    const p = new Float32Array(pos.count * 3), n = nor ? new Float32Array(pos.count * 3) : null;
+    const v = new T.Vector3(), a = new T.Vector3(), w = new T.Vector3(), s = new T.Vector3(), sn = new T.Vector3();
+    for (let i = 0; i < pos.count; i++) {
+      v.fromBufferAttribute(pos, i); if (n) w.fromBufferAttribute(nor, i);
+      s.set(0, 0, 0); sn.set(0, 0, 0);
+      let total = 0;
+      for (let c = 0; c < 4; c++) {
+        const k = peso.getComponent(i, c);
+        if (!(k > 0)) continue;
+        const j = idx.getComponent(i, c);
+        if (!K[j]) continue;
+        s.addScaledVector(a.copy(v).applyMatrix4(K[j]), k);
+        if (n) sn.addScaledVector(a.copy(w).applyMatrix3(N[j]), k);
+        total += k;
+      }
+      if (total > 0) { s.multiplyScalar(1 / total); } else s.copy(v).applyMatrix4(m.matrixWorld);
+      s.toArray(p, i * 3);
+      if (n) sn.normalize().toArray(n, i * 3);
+    }
+    return { pos: p, nor: n, K };
+  }
+
+  /**
+   * Veste uma malha com pele (de outro arquivo) nos ossos da personagem: encaixe = {s, t (o tamanho e o lugar), girar:
+   * Map osso da roupa → {de, para, giro}}. A malha fica filha de `objeto`, presa em `novos` (os ossos da personagem, na
+   * mesma ordem dos dela), com os pontos já no lugar.
+   */
+  function vestirMalha(m, novos, objeto, encaixe) {
+    const T = window.THREE, g = m.geometry.clone(), ossos = m.skeleton.bones;
+    const { pos: p, nor: n, K } = pontosComPele(m);
+    const idx = g.attributes.skinIndex, peso = g.attributes.skinWeight;
+    const local = new T.Matrix4().copy(objeto.matrixWorld).invert(), localN = new T.Matrix3().getNormalMatrix(local);
+    const pos = g.attributes.position, nor = g.attributes.normal;
+    const v = new T.Vector3(), v1 = new T.Vector3(), r = new T.Vector3(), a = new T.Vector3(), w = new T.Vector3(), rn = new T.Vector3(), nr = new T.Vector3();
+    const giros = ossos.map((b) => encaixe.girar.get(b) || null);
+    // um ponto da roupa (no mundo dela) → no corpo: tamanho e lugar, e depois cada osso leva o ponto ao osso da personagem
+    const levar = (i, ponto, normal, saidaP, saidaN) => {
+      v1.copy(ponto).applyQuaternion(encaixe.R).multiplyScalar(encaixe.s).add(encaixe.t);
+      saidaP.set(0, 0, 0); if (saidaN) { saidaN.set(0, 0, 0); nr.copy(normal).applyQuaternion(encaixe.R); }
+      let total = 0;
+      for (let c = 0; c < 4; c++) {
+        const k = peso.getComponent(i, c);
+        if (!(k > 0)) continue;
+        const gj = giros[idx.getComponent(i, c)];
+        if (!gj) { saidaP.addScaledVector(v1, k); if (saidaN) saidaN.addScaledVector(nr, k); total += k; continue; }
+        saidaP.addScaledVector(a.copy(v1).sub(gj.de).applyQuaternion(gj.giro).add(gj.para), k);
+        if (saidaN) saidaN.addScaledVector(a.copy(nr).applyQuaternion(gj.giro), k);
+        total += k;
+      }
+      if (total > 0) saidaP.multiplyScalar(1 / total); else saidaP.copy(v1);
+      if (saidaN) { if (total > 0) saidaN.normalize(); else saidaN.copy(nr); }
+    };
+    for (let i = 0; i < pos.count; i++) {
+      v.fromArray(p, i * 3);
+      if (n) w.fromArray(n, i * 3);
+      levar(i, v, w, r, n ? rn : null);
+      r.applyMatrix4(local);
+      pos.setXYZ(i, r.x, r.y, r.z);
+      if (n && nor) { rn.applyMatrix3(localN).normalize(); nor.setXYZ(i, rn.x, rn.y, rn.z); }
+    }
+    // as formas (shape keys): pelo mesmo caminho (relativas: só a parte linear; absolutas: como os pontos)
+    const formas = g.morphAttributes.position || [];
+    if (formas.length) {
+      const L = K.map((k) => new T.Matrix3().setFromMatrix4(k)), b = new T.Vector3(), d = new T.Vector3(), localL = new T.Matrix3().setFromMatrix4(local);
+      g.morphAttributes.position = formas.map((f) => {
+        const nova = f.clone();
+        for (let i = 0; i < f.count; i++) {
+          // a forma no mundo da roupa (a mesma mistura de ossos do ponto)
+          d.set(0, 0, 0); let total = 0;
+          b.fromBufferAttribute(f, i);
+          for (let c = 0; c < 4; c++) {
+            const k = peso.getComponent(i, c), j = idx.getComponent(i, c);
+            if (!(k > 0) || !K[j]) continue;
+            d.addScaledVector(a.copy(b).applyMatrix3(L[j]), k); total += k;
+          }
+          if (total > 0) d.multiplyScalar(1 / total);
+          if (g.morphTargetsRelative) {
+            // a diferença: no tamanho da roupa, girada como os ossos do ponto
+            r.set(0, 0, 0); let tt = 0;
+            d.applyQuaternion(encaixe.R);
+            for (let c = 0; c < 4; c++) {
+              const k = peso.getComponent(i, c);
+              if (!(k > 0)) continue;
+              const gj = giros[idx.getComponent(i, c)];
+              r.addScaledVector(gj ? rn.copy(d).applyQuaternion(gj.giro) : d, k); tt += k;
+            }
+            if (tt > 0) r.multiplyScalar(encaixe.s / tt); else r.copy(d).multiplyScalar(encaixe.s);
+            a.copy(r).applyMatrix3(localL);
+          } else {
+            v.fromBufferAttribute(f, i);
+            let tt = 0; r.set(0, 0, 0);
+            for (let c = 0; c < 4; c++) { const k = peso.getComponent(i, c), j = idx.getComponent(i, c); if (!(k > 0) || !K[j]) continue; r.addScaledVector(a.copy(v).applyMatrix4(K[j]), k); tt += k; }
+            if (tt > 0) r.multiplyScalar(1 / tt);
+            levar(i, r, w, b, null);
+            a.copy(b).applyMatrix4(local);
+          }
+          nova.setXYZ(i, a.x, a.y, a.z);
+        }
+        return nova;
+      });
+      delete g.morphAttributes.normal;
+    }
+    if (g.attributes.tangent) g.deleteAttribute("tangent");
+    g.computeBoundingBox(); g.computeBoundingSphere();
+    if (m.parent) m.parent.remove(m);
+    objeto.add(m);
+    m.position.set(0, 0, 0); m.quaternion.identity(); m.scale.set(1, 1, 1);
+    m.updateMatrixWorld(true);
+    m.geometry = g;
+    m.bind(new T.Skeleton(novos), m.matrixWorld.clone()); // (as inversas: os ossos da personagem como estão agora)
+  }
+
+  /**
+   * O encaixe de uma roupa nos ossos da personagem, pelos ossos com o mesmo nome: {s, t, girar, erro}. s e t: o melhor
+   * tamanho e lugar (mínimos quadrados); girar: para cada osso, de onde ele está (depois do tamanho) para onde fica, e o
+   * giro que leva a direção dele (até os filhos) à direção do osso da personagem.
+   */
+  function medirEncaixe(ossosDaRoupa, ossosBase) {
+    const T = window.THREE, pares = [];
+    const lugar = (o) => new T.Vector3().setFromMatrixPosition(o.matrixWorld);
+    for (const b of ossosDaRoupa) { const a = ossosBase.get(b.name); if (a) pares.push([b, a, lugar(b), lugar(a)]); }
+    const mb = new T.Vector3(), ma = new T.Vector3();
+    for (const [, , pb, pa] of pares) { mb.add(pb); ma.add(pa); }
+    if (pares.length) { mb.divideScalar(pares.length); ma.divideScalar(pares.length); }
+    // o giro (método de Horn: o quatérnio do maior autovalor), depois o tamanho e o lugar
+    const R = new T.Quaternion();
+    if (pares.length >= 3) {
+      const S = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
+      for (const [, , pb, pa] of pares) {
+        const b = [pb.x - mb.x, pb.y - mb.y, pb.z - mb.z], a = [pa.x - ma.x, pa.y - ma.y, pa.z - ma.z];
+        for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) S[i][j] += b[i] * a[j];
+      }
+      const [[xx, xy, xz], [yx, yy, yz], [zx, zy, zz]] = S;
+      const N = [[xx + yy + zz, yz - zy, zx - xz, xy - yx], [yz - zy, xx - yy - zz, xy + yx, zx + xz], [zx - xz, xy + yx, -xx + yy - zz, yz + zy], [xy - yx, zx + xz, yz + zy, -xx - yy + zz]];
+      const desloc = N.flat().reduce((x, y) => x + Math.abs(y), 0) || 1;
+      let q = [1, 0.01, 0.02, 0.03];
+      for (let it = 0; it < 400; it++) {
+        const nq = N.map((l, i) => l.reduce((x, y, j) => x + y * q[j], 0) + desloc * q[i]);
+        const n = Math.hypot(...nq) || 1;
+        q = nq.map((x) => x / n);
+      }
+      R.set(q[1], q[2], q[3], q[0]).normalize();
+      if (2 * Math.acos(Math.min(1, Math.abs(R.w))) < 0.017) R.identity(); // (menos de 1°: é o mesmo jeito)
+    }
+    let cima = 0, baixo = 0;
+    for (const [, , pb, pa] of pares) { const db = pb.clone().sub(mb).applyQuaternion(R), da = pa.clone().sub(ma); cima += db.dot(da); baixo += db.lengthSq(); }
+    let s = pares.length >= 3 && baixo > 1e-12 && cima > 0 ? cima / baixo : 1;
+    if (!Number.isFinite(s) || s < 1e-3 || s > 1e3) s = 1;
+    const t = ma.clone().sub(mb.clone().applyQuaternion(R).multiplyScalar(s));
+    const levarPonto = (p) => p.clone().applyQuaternion(R).multiplyScalar(s).add(t);
+    const girar = new Map(), porOsso = new Map(pares.map((x) => [x[0], x]));
+    let erro = 0;
+    for (const [b, a, pb, pa] of pares) {
+      const de = levarPonto(pb);
+      erro = Math.max(erro, de.distanceTo(pa));
+      // a direção do osso: até a média dos filhos que batem (o mesmo nome dos dois lados)
+      const filhos = b.children.filter((f) => f.isBone && porOsso.has(f));
+      let giro = new T.Quaternion();
+      if (filhos.length) {
+        const fb = new T.Vector3(), fa = new T.Vector3();
+        for (const f of filhos) { const [, , qb, qa] = porOsso.get(f); fb.add(levarPonto(qb)); fa.add(qa); }
+        fb.divideScalar(filhos.length).sub(de); fa.divideScalar(filhos.length).sub(pa);
+        if (fb.lengthSq() > 1e-12 && fa.lengthSq() > 1e-12) giro = new T.Quaternion().setFromUnitVectors(fb.normalize(), fa.normalize());
+      }
+      girar.set(b, { de, para: pa.clone(), giro, temFilhos: filhos.length > 0 });
+    }
+    // as pontas (sem filhos): giram como o pai
+    for (const [b, x] of girar) {
+      if (x.temFilhos) continue;
+      for (let p = b.parent; p; p = p.parent) { const y = girar.get(p); if (y && y.temFilhos) { x.giro = y.giro.clone(); break; } }
+    }
+    return { s, R, t, girar, erro, pares: pares.length };
+  }
+
+  /**
+   * Os pontos de roupa que ficam dentro do corpo (ou rentes demais) saem para fora, pela normal do corpo, com uma folga
+   * pequena; os vizinhos acompanham um pouco (sem degraus). corpo: as malhas com pele do corpo da personagem. → quantos
+   * pontos saíram.
+   */
+  function tirarDoCorpo(roupas, corpo, objeto) {
+    const T = window.THREE;
+    if (!roupas.length || !corpo.length) return 0;
+    // o corpo: os triângulos (no mundo, na pose de agora), cada um com a normal para fora
+    const tris = [];
+    let minY = Infinity, maxY = -Infinity;
+    const A = new T.Vector3(), B = new T.Vector3(), Cc = new T.Vector3(), e1 = new T.Vector3(), e2 = new T.Vector3(), fn = new T.Vector3(), vn = new T.Vector3();
+    for (const m of corpo) {
+      const { pos: p, nor: n } = pontosComPele(m), g = m.geometry, cont = p.length / 3, tri = g.index ? g.index.count : cont;
+      for (let i = 1; i < p.length; i += 3) { minY = Math.min(minY, p[i]); maxY = Math.max(maxY, p[i]); }
+      for (let f = 0; f + 2 < tri; f += 3) {
+        const i0 = g.index ? g.index.getX(f) : f, i1 = g.index ? g.index.getX(f + 1) : f + 1, i2 = g.index ? g.index.getX(f + 2) : f + 2;
+        A.fromArray(p, i0 * 3); B.fromArray(p, i1 * 3); Cc.fromArray(p, i2 * 3);
+        fn.crossVectors(e1.subVectors(B, A), e2.subVectors(Cc, A));
+        if (fn.lengthSq() < 1e-20) continue;
+        fn.normalize();
+        // (a ordem dos cantos pode vir ao contrário: vale o lado das normais dos pontos)
+        if (n) { vn.fromArray(n, i0 * 3).add(e1.fromArray(n, i1 * 3)).add(e2.fromArray(n, i2 * 3)); if (vn.dot(fn) < 0) fn.negate(); }
+        tris.push([A.clone(), B.clone(), Cc.clone(), fn.clone()]);
+      }
+    }
+    const h = maxY - minY;
+    if (!(h > 0) || !tris.length) return 0;
+    const q = h * 1e-4, chave = (x, y, z) => Math.round(x / q) + "," + Math.round(y / q) + "," + Math.round(z / q);
+    // a grade: cada triângulo nas células perto dele (a caixa dele mais uma célula)
+    const lado = h * 0.02, grade = new Map(), cel = (x) => Math.floor(x / lado);
+    tris.forEach(([a, b, c], id) => {
+      const x0 = cel(Math.min(a.x, b.x, c.x)) - 1, x1 = cel(Math.max(a.x, b.x, c.x)) + 1, y0 = cel(Math.min(a.y, b.y, c.y)) - 1, y1 = cel(Math.max(a.y, b.y, c.y)) + 1;
+      const z0 = cel(Math.min(a.z, b.z, c.z)) - 1, z1 = cel(Math.max(a.z, b.z, c.z)) + 1;
+      if ((x1 - x0 + 1) * (y1 - y0 + 1) * (z1 - z0 + 1) > 20000) return; // (um triângulo enorme: um chão, não o corpo)
+      for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) for (let z = z0; z <= z1; z++) {
+        const k = x + "," + y + "," + z;
+        if (!grade.has(k)) grade.set(k, []);
+        grade.get(k).push(id);
+      }
+    });
+    const folga = h * 0.002, fundo = lado; // (rente: ~3 mm numa pessoa de 1,6 m; mais fundo que ~3 cm não é a roupa entrando)
+    const triangulo = new T.Triangle(), perto = new T.Vector3(), alvo = new T.Vector3(), ponto = new T.Vector3();
+    const empurrao = (x, y, z, saida) => {
+      saida.set(0, 0, 0);
+      const l = grade.get(cel(x) + "," + cel(y) + "," + cel(z));
+      if (!l) return false;
+      ponto.set(x, y, z);
+      let melhor = null, dist = lado * lado;
+      for (const id of l) {
+        const t = tris[id];
+        triangulo.set(t[0], t[1], t[2]).closestPointToPoint(ponto, alvo);
+        const d = alvo.distanceToSquared(ponto);
+        if (d < dist) { dist = d; melhor = t; perto.copy(alvo); }
+      }
+      if (!melhor) return false;
+      const d = ponto.clone().sub(perto).dot(melhor[3]);
+      if (d >= folga || d < -fundo) return false;
+      saida.copy(melhor[3]).multiplyScalar(folga - d);
+      return true;
+    };
+    const local = new T.Matrix4().copy(objeto.matrixWorld).invert(), linear = new T.Matrix3().setFromMatrix4(local);
+    let saiu = 0;
+    for (const m of roupas) {
+      const p = pontosComPele(m).pos, g = m.geometry, pos = g.attributes.position, cont = pos.count;
+      // os pontos da roupa soldados pelo lugar (no .fbx cada canto de face é um ponto): o mesmo empurrão para todos
+      const ids = new Int32Array(cont), unicos = [], mapa = new Map();
+      for (let i = 0; i < cont; i++) {
+        const ch = chave(p[i * 3], p[i * 3 + 1], p[i * 3 + 2]);
+        let id = mapa.get(ch);
+        if (id === undefined) { id = unicos.length; mapa.set(ch, id); unicos.push(i); }
+        ids[i] = id;
+      }
+      const n = unicos.length, desl = new Float32Array(n * 3), tem = new Uint8Array(n), v = new T.Vector3();
+      for (let u = 0; u < n; u++) { const i = unicos[u]; if (empurrao(p[i * 3], p[i * 3 + 1], p[i * 3 + 2], v)) { v.toArray(desl, u * 3); tem[u] = 1; } }
+      if (!tem.some(Boolean)) continue;
+      // os vizinhos (pelas faces) acompanham: duas passadas, cada ponto fica com o maior entre o dele e metade da média
+      const viz = Array.from({ length: n }, () => []);
+      const tri = g.index ? g.index.count : cont;
+      for (let f = 0; f + 2 < tri; f += 3) {
+        const t3 = [0, 1, 2].map((o) => ids[g.index ? g.index.getX(f + o) : f + o]);
+        for (let x = 0; x < 3; x++) for (let y = 0; y < 3; y++) if (x !== y && t3[x] !== t3[y]) viz[t3[x]].push(t3[y]);
+      }
+      for (let passo = 0; passo < 2; passo++) {
+        const novo = desl.slice();
+        for (let u = 0; u < n; u++) {
+          const l = viz[u];
+          if (!l.length) continue;
+          let sx = 0, sy = 0, sz = 0;
+          for (const o of l) { sx += desl[o * 3]; sy += desl[o * 3 + 1]; sz += desl[o * 3 + 2]; }
+          sx *= 0.5 / l.length; sy *= 0.5 / l.length; sz *= 0.5 / l.length;
+          if (sx * sx + sy * sy + sz * sz > desl[u * 3] ** 2 + desl[u * 3 + 1] ** 2 + desl[u * 3 + 2] ** 2) { novo[u * 3] = sx; novo[u * 3 + 1] = sy; novo[u * 3 + 2] = sz; }
+        }
+        desl.set(novo);
+      }
+      saiu += tem.reduce((x, y) => x + y, 0);
+      // a malha já está presa nos ossos com os pontos no espaço de `objeto` (vestirMalha): o empurrão vai direto
+      for (let i = 0; i < cont; i++) {
+        const u = ids[i];
+        v.fromArray(desl, u * 3);
+        if (!v.x && !v.y && !v.z) continue;
+        v.applyMatrix3(linear);
+        pos.setXYZ(i, pos.getX(i) + v.x, pos.getY(i) + v.y, pos.getZ(i) + v.z);
+      }
+      pos.needsUpdate = true;
+      g.computeBoundingBox(); g.computeBoundingSphere();
+    }
+    return saiu;
+  }
+
   // ── A conversão ──────────────────────────────────────────────────────
 
   C.avatar = {
@@ -463,6 +765,12 @@
       if (juntos.length) {
         const ossosBase = new Map();
         objeto.traverse((o) => { if (o.isBone && !ossosBase.has(o.name)) ossosBase.set(o.name, o); });
+        // o corpo (para tirar as roupas de dentro dele): as malhas com pele do arquivo principal com nome de corpo, ou a maior
+        const comPeleBase = [];
+        objeto.traverse((o) => { if (o.isSkinnedMesh && o.skeleton && o.geometry && o.geometry.attributes.position) comPeleBase.push(o); });
+        let corpo = comPeleBase.filter((m) => /body|素体|karada|corpo|skin/i.test(m.name) && !/hair|cloth|wear|shoe|sock|skirt|shirt|pant|acc|髪|服/i.test(m.name));
+        if (!corpo.length && comPeleBase.length) corpo = [comPeleBase.reduce((a, b) => (b.geometry.attributes.position.count > a.geometry.attributes.position.count ? b : a))];
+        const vestidas = [];
         for (const extra of juntos) {
           const b2 = arquivos.get(extra);
           if (!b2) continue;
@@ -490,14 +798,18 @@
             avisos.push(`${base(extra)} não foi feito para este corpo (só ${batem} de ${ossosDaPeca.size} ossos batem com os da personagem): ficou de fora.`);
             continue;
           }
+          // o tamanho, o lugar e a pose da roupa, medidos pelos ossos com o mesmo nome dos da personagem
+          const daRoupa = new Set();
+          for (const m of pecas) if (m.isSkinnedMesh && m.skeleton && m.skeleton.bones.every((b) => b && ossosBase.has(b.name))) for (const b of m.skeleton.bones) daRoupa.add(b);
+          const encaixe = daRoupa.size ? medirEncaixe([...daRoupa], ossosBase) : null;
+          const ehCabelo = /hair|髪|kami|bang|fringe/i.test(base(extra));
           for (const m of pecas) {
             if (m.isSkinnedMesh && m.skeleton) {
-              const novos = m.skeleton.bones.map((b) => ossosBase.get(b.name));
+              const novos = m.skeleton.bones.map((b) => b && ossosBase.get(b.name));
               if (novos.every(Boolean)) {
-                // o mesmo esqueleto (pelos nomes): a peça segue os ossos da personagem
-                const inversas = m.skeleton.boneInverses.map((x) => x.clone()), bind = m.bindMatrix.clone();
-                objeto.attach(m);
-                m.bind(new T.Skeleton(novos, inversas), bind);
+                // o mesmo esqueleto (pelos nomes): a peça vai para o corpo e segue os ossos da personagem
+                vestirMalha(m, novos, objeto, encaixe);
+                if (!ehCabelo && !/hair|髪/i.test(m.name)) vestidas.push(m); // (o cabelo entra na cabeça de propósito)
                 presas++;
                 continue;
               }
@@ -523,8 +835,15 @@
           }
           if (presas) pecasJuntas++;
           else avisos.push(`${base(extra)} não tem malhas para juntar.`);
+          if (presas && encaixe && Math.abs(encaixe.s - 1) > 0.02)
+            avisos.push(`${base(extra)}: veio em outro tamanho; ajustada ao corpo pelos ossos (tamanho ×${encaixe.s.toPrecision(3)}).`);
         }
         objeto.updateMatrixWorld(true);
+        // o que ainda ficou dentro do corpo sai, com uma folga pequena
+        try {
+          const saiu = tirarDoCorpo(vestidas, corpo, objeto);
+          if (saiu) avisos.push(`Roupas: ${saiu} pontos que entravam no corpo foram para fora (dá para ajustar mais em Personagem › Editor de personagem › Tamanho e lugar).`);
+        } catch (e) { console.warn("roupas: tirar do corpo", e); }
       }
 
       // 2. malhas e ossos

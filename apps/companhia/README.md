@@ -480,6 +480,12 @@ a vitrine; as miniaturas de personagens tiradas antes disso são refeitas uma ve
     traduzido para o navegador e a peça usa o próprio shader (veja *O código dos shaders* abaixo). **Shader em todas as peças** põe o mesmo na parte toda;
     *Biblioteca de shaders...* carrega mais. A prévia muda na hora; **Salvar** guarda na personagem, e quem está na
     sala vê o mesmo. *O do arquivo* volta o material de antes.
+  - **Tamanho e lugar** (em cada peça, menos as do rosto): para a roupa que ficou pequena ou entrando no corpo.
+    **Tamanho** (70% a 140%, em volta do meio da peça), **Folga** (−20 a +50 mm: a peça cresce para fora, pela
+    superfície, e sai de dentro do corpo sem mudar de lugar), **Altura**, **Frente / trás** e **Lados** (até 20 cm, na
+    frente da personagem). A peça continua presa nos ossos (segue o corpo nas animações); a prévia muda na hora,
+    **Salvar** guarda na personagem (no palco e para quem a vê na sala) e **Voltar ao original** desfaz. Numa
+    personagem do VRoid, só as partes com o material da peça se mexem.
 - **Item de roupa do VRoid Studio (`.vroidcustomitem`):** não é uma personagem. Ele guarda ajustes das roupas que
   só existem dentro do VRoid Studio, então **só abre lá**. Aplique o item na personagem no VRoid Studio e exporte
   como VRM. Se você importar o pacote do item com uma personagem VRoid aberta, o WEBC explica isso e oferece
@@ -583,7 +589,14 @@ movimento, andar e salas. Se o pacote já traz um `.vrm`, é ele que entra.
   *"O que é cada modelo?"* dá um papel para cada um, e tudo entra numa importação só:
   - **Personagem**: o modelo convertido para `.vrm` (o WEBC chuta o que tem a ficha de pessoa do Unity);
   - **Junto da personagem**: roupas e acessórios feitos para o mesmo corpo. As malhas com os mesmos ossos (pelo
-    nome) passam a seguir o esqueleto da personagem; as peças rígidas (chapéu, óculos) vão no osso em que estavam;
+    nome) passam a seguir o esqueleto da personagem; as peças rígidas (chapéu, óculos) vão no osso em que estavam.
+    A roupa é **vestida no corpo**: o tamanho, o lugar e o giro vêm dos ossos que batem (o melhor ajuste entre os
+    ossos da roupa e os da personagem — outra unidade, metros ou centímetros, a armadura com outra escala, o arquivo
+    de costas), e cada parte vai com o osso dela até o osso da personagem (uma roupa em pose A entra na pose em T).
+    Depois, os pontos que ainda ficam **dentro do corpo** saem para fora, com uma folga de ~3 mm (o cabelo fica como
+    veio: ele entra na cabeça de propósito). O resumo conta o que foi ajustado; o resto se acerta no *Editor de
+    personagem › Tamanho e lugar*. Antes, presa com as medidas do arquivo dela, a roupa podia encolher ou ficar
+    dentro do corpo;
   - **Item**: convertido para `.glb` e guardado em *Opções › Itens* (a mochila);
   - **Cenário**: guardado em *Movimento › Cenário* (uma cena `.unity` é montada com cada peça no lugar);
   - **Não importar**: animações, colisores e outras versões da personagem.
@@ -1125,7 +1138,7 @@ js/unity-malha.js  as malhas guardadas pelo Unity (Mesh .asset, cruas ou comprim
 js/unity-textura.js as texturas guardadas pelo Unity (Texture2D .asset: RGBA, RGB, DXT1, DXT5; as outras pela miniatura)
 js/ktx2.js         texturas KTX2 (Basis Universal): abrir cenários com elas e regravar um .glb com elas
 js/conversao.js    a página Conversão do site: a prévia 3D, converter avatar e mapa (as opções), baixar e usar
-js/editor-personagem.js  o Editor de personagem: trocar de avatar e escolher as peças (roupa, cabelo, olhos...)
+js/editor-personagem.js  o Editor de personagem: trocar de avatar e escolher as peças (roupa, cabelo, olhos...), com o tamanho e o lugar de cada uma
 js/sete-z.js       ler .7z (7-Zip) no navegador: LZMA2, LZMA, Copy, Deflate, BCJ, Delta, cabeçalho comprimido
 js/rar.js          ler .rar (RAR5 e RAR4) sem compressão, no navegador
 js/efeitos.js      os efeitos de shader no Editor (desenho, contorno, látex, cristal, fantasma, olhos, neon)
@@ -1189,6 +1202,7 @@ python3 tests/testar_navegador.py companhia_7z         # o .7z: o leitor e a per
 python3 tests/testar_navegador.py companhia_roupa      # o conversor de roupas: um rabo (acessório, com balanço) e uma camisa (ossos do corpo)
 python3 tests/testar_navegador.py companhia_reorganizacao  # o chat bot sem o jogo, a página IA e o cenário da sala ao trocar de personagem
 python3 tests/testar_navegador.py companhia_editor     # o Editor de personagem: peças por parte, as desligadas pelo autor, salvar e restaurar
+python3 tests/testar_navegador.py companhia_roupa_encaixe  # roupas de outro arquivo vestidas no corpo (outra unidade, de costas, entrando no corpo) e o Tamanho e lugar
 python3 tests/testar_navegador.py companhia_conversao  # a página Conversão: mapa e avatar, opções de textura, baixar e usar
 python3 tests/testar_navegador.py companhia_avatar_extras  # avatares: ossos à mão, materiais pela cena, shaders (pacote e biblioteca), peles como variações; opacidade do menu
 python3 tests/testar_navegador.py companhia_texturas  # texturas do cenário: tamanho máximo, JPEG/PNG automático e KTX2 (gravar e abrir)

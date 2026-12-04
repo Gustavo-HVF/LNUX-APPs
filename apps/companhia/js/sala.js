@@ -178,7 +178,7 @@
     return { vrm, v0, nos, hips, ausentes, altura, expressoes, pecas, texturaveis: C.texturaveisDoModelo(gltf, pecas), brutos, coxaY: coxa ? coxa.position.y : null,
       descanso: null, ajusteQ: new Map(), erguer: 0, escala: 1 };
   }
-  /** A aparência que a pessoa mandou, no avatar dela: {ajuste, ocultas: [peça], texturas: {peça: Blob}}. */
+  /** A aparência que a pessoa mandou, no avatar dela: {ajuste, ocultas: [peça], texturas: {peça: Blob}, shaders, pecas: {peça: ajuste}}. */
   async function aplicarAparencia(av, ap) {
     const pronto = C.prepararAjuste(ap && ap.ajuste);
     av.descanso = pronto.descanso;
@@ -188,6 +188,7 @@
     // (sem a aparência ainda: as peças que o autor deixou desligadas ficam escondidas)
     const ocultas = ap && ap.ocultas ? new Set(ap.ocultas) : C.ocultasAoAbrir(av.pecas, null), texturas = (ap && ap.texturas) || {};
     for (const peca of av.pecas) C.mostrarPecaEm(peca, !ocultas.has(peca.nome));
+    C.ajustarPecasEm(av.pecas, (ap && ap.pecas) || {}, av.vrm.scene); // (o tamanho e o lugar de cada peça)
     if (C.efeitos) for (const alvo of av.texturaveis.values()) C.efeitos.voltar(av.vrm.scene, alvo);
     for (const alvo of av.texturaveis.values()) C.voltarTexturaEm(alvo);
     for (const [nome, blob] of Object.entries(texturas)) {
@@ -346,7 +347,7 @@
           texturas[peca] = this.texturas.get(n);
         }
         if (versao !== this.aparenciaVersao) return;
-        this.aparencia = { ajuste: ap.ajuste || null, ocultas: ap.ocultas || [], texturas, shaders: ap.shaders && typeof ap.shaders === "object" ? ap.shaders : {} };
+        this.aparencia = { ajuste: ap.ajuste || null, ocultas: ap.ocultas || [], texturas, shaders: ap.shaders && typeof ap.shaders === "object" ? ap.shaders : {}, pecas: ap.pecas && typeof ap.pecas === "object" ? ap.pecas : {} };
         if (this.avatar) { await aplicarAparencia(this.avatar, this.aparencia); this.medirAltura(); }
       } catch (e) { if (!e.saiu) console.warn("sala: a aparência de " + this.nome + " não chegou", e); }
     }
@@ -684,7 +685,7 @@
           }
           texturas[peca] = this.texturasEnviadas.get(blob);
         }
-        const json = JSON.stringify({ ajuste: a.ajuste || null, ocultas: a.ocultas || [], texturas, shaders: a.shaders || {} });
+        const json = JSON.stringify({ ajuste: a.ajuste || null, ocultas: a.ocultas || [], texturas, shaders: a.shaders || {}, pecas: a.pecas || {} });
         if (json !== this.aparenciaEnviada && this.codigo === codigo) {
           await pedir("PUT", `${codigo}/aparencia?${q}`, { corpo: json, tempo: ESPERA.pequeno, sinal });
           this.aparenciaEnviada = json;
