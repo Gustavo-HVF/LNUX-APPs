@@ -785,6 +785,31 @@ personagem; em **Andar pelo cenário** ela anda por ele:
   A captura pela câmera funciona junto: você anda com as teclas e os braços e o rosto seguem a câmera.
 - Rosto / Busto / Corpo voltam ao retrato.
 
+### O céu (skybox do Unity)
+
+No cenário (com um mapa aberto ou andando), o céu pode ser o **céu de um pacote do Unity** no lugar do degradê
+azul de sempre (*Cenário › Céu*):
+
+- **Solte o `.unitypackage` de um céu** no palco (ou *Cenário › Céu › Adicionar céu...*: `.unitypackage`, ZIP, os
+  `.mat` + `.shader` + texturas soltos, ou uma foto). O WEBC acha o material de céu (o shader `"Skybox/..."` ou
+  marcado com `PreviewType = Skybox`), guarda neste navegador e passa a usar.
+- **O shader do céu roda de verdade**: o código HLSL é traduzido para o navegador (o mesmo tradutor dos shaders das
+  peças, veja *O código dos shaders*), com os valores do `.mat`, as texturas e as **palavras-chave ligadas** no
+  material (`#pragma multi_compile`, como o `_IS_BLOOM_ON`). Fica numa esfera que acompanha a câmera, atrás de
+  tudo, e se mexe com o tempo (`_Time`) — por exemplo o *Night Building*: estrelas, aurora, prédios e lua.
+- **Os céus prontos do Unity**: *Skybox/6 Sided* (seis imagens; o "Left" do Unity é o +X), *Skybox/Cubemap*
+  (cubo em cruz 4:3 ou 3:4, em tira ou panorâmico), *Skybox/Panoramic* (a foto 360°) e *Skybox/Procedural* (o céu
+  padrão do Unity, refeito aqui, com o sol da luz realista). Exposição, giro e cor (*Tint*) do material valem.
+- **Uma foto solta** panorâmica (2:1) ou em cruz (4:3) também vira céu.
+- **Num mundo do Unity convertido**, o céu da cena (*Lighting › Skybox Material*, o `RenderSettings` da `.unity`)
+  vai junto **dentro do `.glb`**: abre com o mapa e, numa sala, todos veem o mesmo céu.
+- **A escolha**: *Automático* (o céu do mapa, se ele tiver; senão o degradê), *Degradê simples* ou um céu da lista.
+  *Apagar este céu* tira da lista.
+
+Limites: texturas `.hdr`/`.exr` não abrem no navegador (o céu fica sem elas); um shader de céu que não traduz fica
+com a textura dele como panorama (ou o degradê), e o motivo aparece no painel. Céus muito pesados (muitos laços por
+pixel) podem deixar celulares lentos.
+
 ### Luz e sombras
 
 No cenário (com um mapa aberto ou andando), a **luz realista** troca a luz de frente por um **sol que faz sombra**:
@@ -1094,6 +1119,7 @@ js/gltf.js         o carregador de glTF dos mapas (Draco, Meshopt e o material s
 js/mundo.js        cenário (mapas), colisão, andar (W A S D, Espaço), voar (V), onde nascer, câmera em terceira pessoa e controles de toque
 js/luzes.js        as luzes do mapa (do arquivo, as que brilham, pelo nome, as suas), as mais perto acesas e a luz calculada por raios
 js/conversor.js    conversor de mapas: .blend, .fbx, .obj, .dae, .stl, .ply, .3ds, .3mf, .usdz e glTF → .glb (um modelo ou todos juntos)
+js/ceu.js          o céu (skybox) do Unity: o material de céu do pacote ou da cena, o shader traduzido numa esfera em volta da câmera ou os céus prontos (6 Sided, Cubemap, Panoramic, Procedural)
 js/unity-cena.js   cenas do Unity (.unity, .prefab): cada peça no lugar, as formas do Unity, os materiais .mat e a física (colisores, Rigidbody, VRC Pickup)
 js/unity-malha.js  as malhas guardadas pelo Unity (Mesh .asset, cruas ou comprimidas)
 js/unity-textura.js as texturas guardadas pelo Unity (Texture2D .asset: RGBA, RGB, DXT1, DXT5; as outras pela miniatura)

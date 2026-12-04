@@ -32,7 +32,7 @@ import urllib.request
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parent.parent
-APPS = ["som", "video", "render", "audio", "efeitos", "vlc", "companhia", "companhia_vrm", "companhia_corpo", "companhia_mapas", "companhia_sala", "companhia_avatar", "companhia_loja", "companhia_contas", "companhia_cenario", "companhia_video", "companhia_luzes", "companhia_webc", "companhia_sketchfab", "companhia_ik", "companhia_pessoas", "companhia_nulos", "companhia_cameras", "companhia_itens", "companhia_blend_personagem", "companhia_pacote", "companhia_fisica", "companhia_texturas", "companhia_avatar_extras", "companhia_conversao", "companhia_editor", "companhia_reorganizacao", "companhia_roupa", "companhia_7z", "companhia_shaders", "companhia_animacoes"]  # render e audio: partes do Vídeo testadas sozinhas
+APPS = ["som", "video", "render", "audio", "efeitos", "vlc", "companhia", "companhia_vrm", "companhia_corpo", "companhia_mapas", "companhia_sala", "companhia_avatar", "companhia_loja", "companhia_contas", "companhia_cenario", "companhia_video", "companhia_luzes", "companhia_webc", "companhia_sketchfab", "companhia_ik", "companhia_pessoas", "companhia_nulos", "companhia_cameras", "companhia_itens", "companhia_blend_personagem", "companhia_pacote", "companhia_fisica", "companhia_texturas", "companhia_avatar_extras", "companhia_conversao", "companhia_editor", "companhia_reorganizacao", "companhia_roupa", "companhia_7z", "companhia_shaders", "companhia_animacoes", "companhia_ceu"]  # render e audio: partes do Vídeo testadas sozinhas
 
 
 def porta_livre() -> int:

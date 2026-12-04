@@ -20,6 +20,7 @@
  *       · um objeto com Rigidbody vira um corpo com física (webc.corpo: massa, gravidade, cinemático, a forma do
  *         colisor, quique e atrito do material de física), com as peças filhas dentro dele;
  *       · o VRC Pickup do VRChat (o componente com "pickupable") marca o corpo como pegável (webc.corpo.pegavel).
+ * O céu da cena (RenderSettings) é lido por js/ceu.js e vai no .glb (userData.webc.ceu).
  * O que não vem: terrenos (Terrain), luzes assadas (lightmaps), sondas, scripts (Udon), partículas, sons e animações.
  *
  * C.unityCena = {cenas(arquivos) → [caminhos .unity], montar(arquivos, cena, {carregarModelo}) → {grupo, colocados, faltaram}}.

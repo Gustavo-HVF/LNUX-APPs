@@ -120,7 +120,9 @@
     for (const n of ["mat2", "mat3", "mat4"]) s = trocarChamadas(s, n, (a) => (a.length > 1 ? `transpose(${n}(${a.join(", ")}))` : `${n}(${a[0]})`));
     s = s.replace(/transpose\((mat[234])\(([^()]*)\)\)/g, (m, n, a) => (a.split(",").length > 1 ? m : `${n}(${a})`));
     // as funções
-    s = trocarChamadas(s, "mul", (a) => `((${a[0]}) * (${a[1]}))`);
+    // mul(matriz 4x4, v.xyz): o HLSL corta a matriz para 3x3 sozinho (o céu do Unity: "mul(unity_ObjectToWorld, v.vertex.xyz)")
+    const mat4Unity = /^\s*(unity_(?:ObjectToWorld|WorldToObject|MatrixV|MatrixVP|MatrixInvV)|UNITY_MATRIX_(?:M|V|VP|MV|I_V|P)|webc_worldToObject)\s*$/, ehV3 = /\.(?:xyz|rgb)\s*$/;
+    s = trocarChamadas(s, "mul", (a) => (mat4Unity.test(a[0]) && ehV3.test(a[1]) ? `(mat3(${a[0]}) * (${a[1]}))` : mat4Unity.test(a[1]) && ehV3.test(a[0]) ? `((${a[0]}) * mat3(${a[1]}))` : `((${a[0]}) * (${a[1]}))`));
     s = trocarChamadas(s, "tex2Dlod", (a) => `textureLod(${a[0]}, (${a[1]}).xy, (${a[1]}).w)`);
     s = trocarChamadas(s, "tex2Dbias", (a) => `texture(${a[0]}, (${a[1]}).xy, (${a[1]}).w)`);
     s = trocarChamadas(s, "tex2Dgrad", (a) => `textureGrad(${a[0]}, ${a[1]}, ${a[2]}, ${a[3]})`);
@@ -154,6 +156,8 @@
     s = s.replace(/\(\s*(vec[234]|mat[234]|float|int)\s*\)\s*(?=[\w(-])/g, "$1");
     s = s.replace(/=\s*\(\s*\w+\s*\)\s*0(\.0)?\s*;/g, ";");
     s = truncarAtribuicoes(s);
+    s = contasInteiras(s);
+    s = zerarLocais(s);
     // um float no lugar de um bool ("a && _Botao", "if (_Botao)", "!_Botao"): o HLSL compara com 0 sozinho
     const floats = new Set([...s.matchAll(/(?<=^|;)[ \t]*(?:uniform\s+)?float\s+(_\w+)\s*;/gm)].map((m) => m[1]));
     if (floats.size) {
@@ -320,7 +324,95 @@ float AudioLinkGetAmplitudeAtFrequency(float f) { return AudioLinkData(vec2(mod(
       for (; j < s.length; j++) { if (s[j] === "(") n++; else if (s[j] === ")" && --n === 0) break; }
       if (j < s.length && /^\s*;/.test(s.slice(j + 1))) { s = s.slice(0, j + 1) + corte(dim(te)) + s.slice(j + 1); re.lastIndex = j + 1; }
     }
+    // "col += minhaFuncao(i) * .5;" com a função devolvendo vec4 e col vec3: corta a chamada (as do próprio shader)
+    const retorno = {};
+    for (const f of s.matchAll(/\b(vec[234]|float)\s+(\w+)\s*\([^)]*\)\s*\{/g)) retorno[f[2]] = retorno[f[2]] && retorno[f[2]] !== f[1] ? "?" : f[1];
+    // (o tipo pela última declaração antes do ponto: o "col" de cada função)
+    const decls = [...s.matchAll(/\b(vec[234]|float|int|uint|[iu]vec[234]|mat[234])\s+(\w+)\s*(?=[=;,)])/g)].map((x) => ({ pos: x.index, nome: x[2], tipo: x[1] }));
+    const tipoEm = (nome, pos) => { let t = null; for (const d of decls) { if (d.pos >= pos) break; if (d.nome === nome) t = d.tipo; } return t; };
+    s = s.replace(/(^[ \t]*|[;{}]\s*)(?:(vec[23]|float)(\s+)(\w+)|([A-Za-z_][\w.]*))(\s*[-+*/]?=\s*)([^;{}]+);/gm, (m, a, tipo, esp, nome, esq, ig, expr, pos) => {
+      const te = tipo || (/\./.test(esq) ? tipoDe(esq) : tipoEm(esq, pos));
+      if (!te || !/^(vec[23]|float)$/.test(te)) return m;
+      let saida = "", n = 0, mudou = false;
+      for (let k = 0; k < expr.length; k++) {
+        const f = n === 0 && /[A-Za-z_]/.test(expr[k]) && (k === 0 || !/[\w.]/.test(expr[k - 1])) ? /^(\w+)\s*\(/.exec(expr.slice(k)) : null;
+        if (f && retorno[f[1]] && retorno[f[1]] !== "?" && dim(retorno[f[1]]) > dim(te)) {
+          let p = 0, j = k + f[0].length - 1;
+          for (; j < expr.length; j++) { if (expr[j] === "(") p++; else if (expr[j] === ")" && --p === 0) break; }
+          if (j < expr.length && !/^\s*\./.test(expr.slice(j + 1))) { saida += expr.slice(k, j + 1) + corte(dim(te)); k = j; mudou = true; continue; }
+        }
+        if (expr[k] === "(") n++; else if (expr[k] === ")") n--;
+        saida += expr[k];
+      }
+      return mudou ? `${a}${tipo ? tipo + esp + nome : esq}${ig}${saida};` : m;
+    });
     return s;
+  }
+  /**
+   * "float3 col;" e "float pa, a;" dentro de uma função: no HLSL (Direct3D) a variável sem valor começa em zero; no GLSL
+   * fica com lixo (o céu do Unity que soma em "col" sem zerar). Aqui elas começam em zero.
+   */
+  function zerarLocais(s) {
+    const zero = { float: "0.0", int: "0", uint: "0u", bool: "false" };
+    const re = /(\s*)(vec[234]|float|int|uint|bool|[iu]vec[234])\s+([A-Za-z_]\w*(?:\s*,\s*[A-Za-z_]\w*)*)\s*;/y;
+    const pilha = []; // "s" (struct) ou "f" (função) para cada "{"
+    let saida = "", ultimo = "";
+    for (let i = 0; i < s.length;) {
+      const ch = s[i];
+      if (pilha[pilha.length - 1] === "f" && /^[;{}]$/.test(ultimo)) {
+        re.lastIndex = i;
+        const m = re.exec(s);
+        if (m) {
+          const z = zero[m[2]] || `${m[2]}(0)`;
+          saida += `${m[1]}${m[2]} ${m[3].split(",").map((n) => `${n.trim()} = ${z}`).join(", ")};`;
+          i = re.lastIndex; ultimo = ";";
+          continue;
+        }
+      }
+      if (ch === "{") pilha.push(/\b(?:struct|cbuffer)\s+\w+\s*$/.test(saida.slice(-80)) ? "s" : "f");
+      else if (ch === "}") pilha.pop();
+      if (!/\s/.test(ch)) ultimo = ch;
+      saida += ch; i++;
+    }
+    return saida;
+  }
+  /**
+   * As contas de inteiros (os "hash" dos shaders de céu e de ruído: "int3 n = int(p) * UI3;" com UI3 um float3 de
+   * números inteiros): o HLSL faz a conta em float e volta para int sozinho; o GLSL não mistura. Aqui, numa atribuição
+   * para int/uint/ivecN/uvecN, os #define de números inteiros viram inteiros de verdade e o lado direito ganha a
+   * conversão. O 0xffffffff do HLSL é sem sinal (no GLSL seria -1).
+   */
+  function contasInteiras(s) {
+    s = s.replace(/\b0[xX]([0-9a-fA-F]{8})\b(?![uU])/g, (m, h) => (parseInt(h, 16) > 0x7fffffff ? m + "u" : m));
+    const defs = {};
+    for (const m of s.matchAll(/^[ \t]*#[ \t]*define[ \t]+(\w+)[ \t]+([^\n]+)$/gm)) defs[m[1]] = m[2].trim();
+    const inteiro = (n) => /^-?(?:\d+|0[xX][0-9a-fA-F]+)[uU]?$/.test(n);
+    const s32 = (n) => String(Number(n.replace(/[uU]$/, "")) | 0);
+    const abrir = (nome, prof = 0) => {
+      const v = defs[nome];
+      if (v == null || prof > 8) return null;
+      if (inteiro(v)) return s32(v);
+      if (defs[v]) return abrir(v, prof + 1);
+      const m = /^vec([234])\s*\(([^()]*)\)$/.exec(v);
+      if (!m) return null;
+      const args = m[2].split(",").map((a) => a.trim()).map((a) => (inteiro(a) ? s32(a) : abrir(a, prof + 1)));
+      return args.every((a) => a != null) ? `ivec${m[1]}(${args.join(", ")})` : null;
+    };
+    const ehInteiro = (t) => /^(int|uint|[iu]vec[234])$/.test(t || "");
+    const decls = [...s.matchAll(/\b(int|uint|[iu]vec[234]|float|vec[234]|bool)\s+(\w+)\s*(?=[=;,)])/g)].map((m) => ({ pos: m.index, nome: m[2], tipo: m[1] }));
+    const tipoEm = (nome, pos) => { let t = null; for (const d of decls) { if (d.pos >= pos) break; if (d.nome === nome) t = d.tipo; } return t; };
+    return s.replace(/(^[ \t]*|[;{}]\s*)(?:(int|uint|[iu]vec[234])(\s+)(\w+)|(\w+))(\s*=\s*)([^;{}=][^;{}]*);/gm, (m, a, tipo, esp, nome, esq, ig, expr, pos) => {
+      const t = tipo || tipoEm(esq, pos);
+      if (!ehInteiro(t)) return m;
+      let novo = expr.replace(/\b[A-Za-z_]\w*\b/g, (n) => (defs[n] != null ? abrir(n) || n : n)).trim();
+      // "float2(UI0, UI1)" escrito na conta: um vetor só de inteiros vira ivecN
+      novo = novo.replace(/\bvec([234])\s*\(([^()]*)\)/g, (m, n, a) => {
+        const args = a.split(",").map((x) => x.trim());
+        return args.every((x) => inteiro(x) || /^-?\d+$/.test(x)) ? `ivec${n}(${args.map(s32).join(", ")})` : m;
+      });
+      if (novo === expr.trim() && !/\bvec[234]\s*\(|\d\.\d|\bfloat\s*\(/.test(novo)) return m; // (já é uma conta de inteiros)
+      return `${a}${tipo ? tipo + esp + nome : esq}${ig}${t}(${novo});`;
+    });
   }
   /** "(expr).xxx" / "f(x).rr": acha o começo da expressão e troca por webc_x3(expr) (o prelúdio tem as versões para float e vecN). */
   function repetirComponente(s) {
@@ -546,6 +638,7 @@ float webc_saturate(float x) { return clamp(x, 0.0, 1.0); }
 vec2 webc_saturate(vec2 x) { return clamp(x, 0.0, 1.0); }
 vec3 webc_saturate(vec3 x) { return clamp(x, 0.0, 1.0); }
 vec4 webc_saturate(vec4 x) { return clamp(x, 0.0, 1.0); }
+#undef saturate
 #define saturate webc_saturate
 ${LERPS}
 bool IsGammaSpace() { return false; }
@@ -710,13 +803,14 @@ void clip(vec4 x) { if (any(lessThan(x, vec4(0.0)))) discard; }
   const corDoVertice = "\n#if defined(USE_COLOR_ALPHA)\n color\n#elif defined(USE_COLOR)\n vec4(color, 1.0)\n#else\n vec4(1.0)\n#endif\n";
 
   /** O que cada semântica de entrada (appdata) recebe. */
-  function entradaPorSemantica(sem, tipo) {
+  function entradaPorSemantica(sem, tipo, ceu) {
     const t = tipo.replace(/^float$/, "float");
     const cortar = (expr, n) => (t === "vec4" ? expr : t === "vec3" ? `(${expr}).xyz` : t === "vec2" ? `(${expr}).xy` : `(${expr}).x`);
     if (/^POSITION/.test(sem)) return cortar("vec4(transformed, 1.0)");
     if (/^NORMAL/.test(sem)) return t === "vec4" ? "vec4(objectNormal, 0.0)" : "objectNormal";
     if (/^TANGENT/.test(sem)) return cortar(tangente);
     if (/^COLOR/.test(sem)) return cortar(corDoVertice);
+    if (ceu && /^TEXCOORD\d?$/.test(sem)) return cortar("vec4(transformed, 1.0)"); // (no céu do Unity, a "uv" é a direção)
     if (/^TEXCOORD0?$/.test(sem)) return cortar("vec4(uv, 0.0, 0.0)");
     if (/^TEXCOORD1$/.test(sem)) return cortar("vec4(webc_uv1, 0.0, 0.0)");
     if (/^TEXCOORD\d$/.test(sem)) return cortar("vec4(uv, 0.0, 0.0)");
@@ -724,7 +818,7 @@ void clip(vec4 x) { if (any(lessThan(x, vec4(0.0)))) discard; }
   }
 
   /** Monta o par vértice/fragmento de um shader vert/frag. */
-  function montarVertFrag(fonte, corpo, nomeVert, nomeFrag) {
+  function montarVertFrag(fonte, corpo, nomeVert, nomeFrag, ceu = false) {
     corpo = corpo.replace(/\bstruct\s+(\w+)\s+(?=[A-Za-z_])/g, "$1 ");
     const glsl = hlslParaGlsl(corpo, []);
     const vertRet = (new RegExp("\\b(\\w+)\\s+" + nomeVert + "\\s*\\(\\s*(?:in\\s+)?(\\w+)\\s+\\w+").exec(corpo) || []);
@@ -741,7 +835,7 @@ void clip(vec4 x) { if (any(lessThan(x, vec4(0.0)))) discard; }
     const varyings = v2f.filter((c) => c !== posicao && !/^(int|uint|ivec|uvec|bool)/.test(c.tipo));
     const decl = varyings.map((c) => `varying ${c.tipo} webc_v_${c.nome};`).join("\n");
     const { codigo, uniforms } = globaisComoUniform(glsl, UNIFORMS_DO_PRELUDIO);
-    const preencheApp = app.map((c) => { const e = entradaPorSemantica(c.semantica || "", c.tipo); return e ? `webc_a.${c.nome} = ${e};` : ""; }).join("\n");
+    const preencheApp = app.map((c) => { const e = entradaPorSemantica(c.semantica || "", c.tipo, ceu); return e ? `webc_a.${c.nome} = ${e};` : ""; }).join("\n");
     const vertex = `${ATRIBUTOS}attribute vec2 webc_uv1_attr;\n${PELE_PARS}${PRELUDIO_COMUM}${PRELUDIO_VERTICE}\n${decl}\n#define webc_uv1 uv\n${codigo}\nvoid main() {\n${PELE_MAIN}${appNome} webc_a;\n${preencheApp}\n${v2fNome} webc_o = ${nomeVert}(webc_a);\n` +
       varyings.map((c) => `webc_v_${c.nome} = webc_o.${c.nome};`).join("\n") + `\ngl_Position = ${posicao ? "webc_o." + posicao.nome : "UnityObjectToClipPos(transformed)"};\n}\n`;
     // o fragmento: monta a struct de entrada e chama frag (com VPOS/VFACE, se pedir)
@@ -822,9 +916,14 @@ void clip(vec4 x) { if (any(lessThan(x, vec4(0.0)))) discard; }
     return { vertex, fragment, uniforms, alfa };
   }
 
-  /** Traduz um .shader do Unity. → {ok, tipo, props, vertex, fragment, estado, uniforms, erro} */
-  function traduzir(texto) {
+  /**
+   * Traduz um .shader do Unity. → {ok, tipo, props, vertex, fragment, estado, uniforms, erro}
+   * opcoes: {palavras: as palavras-chave ligadas no material (as do "#pragma multi_compile", como "_IS_BLOOM_ON"),
+   *          ceu: é o céu (skybox): a "uv" de entrada é a direção, como na malha do céu do Unity}.
+   */
+  function traduzir(texto, opcoes = {}) {
     try {
+      const definir = [...new Set((opcoes.palavras || []).filter((p) => /^[A-Za-z_]\w*$/.test(p)))].map((p) => `#define ${p} 1\n`).join("");
       const s = semComentarios(texto);
       const props = lerPropriedades(s);
       const sub = s.search(/\bSubShader\s*\{/);
@@ -838,7 +937,7 @@ void clip(vec4 x) { if (any(lessThan(x, vec4(0.0)))) discard; }
       const surf = programas.find((p) => /#pragma\s+surface\s+/.test(p.texto));
       if (surf) {
         const pragma = /#pragma\s+surface\s+([^\n]+)/.exec(surf.texto)[1];
-        const r = montarSurface(includes + "\n" + surf.texto, pragma);
+        const r = montarSurface(definir + includes + "\n" + surf.texto, pragma);
         return { ok: true, tipo: "surface", props, vertex: r.vertex, fragment: r.fragment, uniforms: r.uniforms, estado: { ...geral, transparente: geral.transparente || r.alfa && /alpha:(fade|blend)|alpha\b/.test(pragma) } };
       }
       // vértice + fragmento: a primeira passada que desenha
@@ -853,7 +952,7 @@ void clip(vec4 x) { if (any(lessThan(x, vec4(0.0)))) discard; }
       const prog = /(?:CGPROGRAM|HLSLPROGRAM)([\s\S]*?)(?:ENDCG|ENDHLSL)/.exec(boa)[1];
       const vert = (/#pragma\s+vertex\s+(\w+)/.exec(prog) || [])[1], frag = (/#pragma\s+fragment\s+(\w+)/.exec(prog) || [])[1];
       if (/#pragma\s+(geometry|hull|domain)\b/.test(prog)) throw new Error("o shader usa geometry/tessellation (o navegador não tem)");
-      const r = montarVertFrag(s, includes + "\n" + prog, vert, frag);
+      const r = montarVertFrag(s, definir + includes + "\n" + prog, vert, frag, !!opcoes.ceu);
       return { ok: true, tipo: "vertfrag", props, vertex: r.vertex, fragment: r.fragment, uniforms: r.uniforms, estado: { ...geral, ...lerEstado(boa) } };
     } catch (e) {
       return { ok: false, erro: e.message || String(e) };
