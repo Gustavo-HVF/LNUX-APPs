@@ -884,6 +884,7 @@
     /** Guarda o mapa em Movimento › Cenário e, com uma personagem 3D aberta, abre nele. */
     async usarMapa(r) {
       const arquivo = r.nome + ".glb";
+      if (r.ceu && C.ceus) C.ceus.escolher(""); // o mapa trouxe o céu da cena: é ele que aparece
       const reg = await C.mapas.guardar(r.nome, new Map([[arquivo, r.glb]]), arquivo);
       if (atual && atual.tipo === "vrm") { await estudio.abrirMapaGuardado(reg.id, { avisar: false }); estudio.atualizar(); return { aberto: true, reg }; }
       return { aberto: false, reg };
@@ -1098,6 +1099,11 @@
         if (C.movimentos.pacoteSoDeAnimacoes(dentro)) {
           if (!noPalco3D) { LNUX.aviso("As animações do VRChat são para personagens VRoid (.vrm): abra uma primeiro.", "alerta"); return; }
           estudio.receberMovimentos(new Map([[pacote.nome, await pacote.blob()]])).catch(LNUX.erro);
+          return;
+        }
+        // só um céu (skybox: o material de céu, o shader e as texturas, sem modelos): vira o céu do cenário (js/ceu.js)
+        if (C.ceus && C.ceus.pacoteSoDeCeu(dentro) && (await C.ceus.lerPacote(dentro)).ceus.length) {
+          estudio.receberCeu(new Map([[pacote.nome, await pacote.blob()]])).catch(LNUX.erro);
           return;
         }
         // um mundo (só cena, sem nenhum modelo de pessoa) sem personagem 3D aberta: explica onde ele entra

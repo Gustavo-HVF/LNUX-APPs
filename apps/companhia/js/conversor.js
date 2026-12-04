@@ -562,7 +562,7 @@
       };
       const raiz = new T.Group();
       raiz.name = "Cenário";
-      let colocados = 0, como = "", fisica = null;
+      let colocados = 0, como = "", fisica = null, ceu = null;
       if (cena) {
         aoProgresso(0.1, "Montando a cena do Unity...");
         const r = await C.unityCena.montar(arquivos, cena, { carregarModelo, maiorTextura: Math.max(1024, texturasEscolhidas(texturas).maior), aoProgresso: (f) => aoProgresso(0.1 + f * 0.6, "Montando a cena do Unity...") });
@@ -572,6 +572,9 @@
         if (!colocados) throw new Error("A cena do Unity não tem nenhum modelo que eu consiga pôr no lugar (só terreno, luzes ou peças de fora do pacote).");
         como = "montando a cena do Unity";
         fisica = r.fisica || null;
+        // o céu da cena (RenderSettings) vai junto no .glb: abre com o mapa (e, numa sala, para todos)
+        ceu = (arquivos.ceus && arquivos.ceus.daCena.get(cena)) || null;
+        if (ceu && r.grupo.userData.webc) { r.grupo.userData.webc.ceu = ceu; avisos.push(`Céu da cena: "${ceu.nome}" (${ceu.tipo === "shader" ? "o shader " + ceu.shader : ceu.shader || ceu.tipo}).`); }
         if (r.texturas && r.texturas.previas) avisos.push(`${r.texturas.previas} textura(s) estão num formato do Unity que não consigo ler (comprimidas com "crunch" ou BC7): entraram as miniaturas que o pacote traz, com as cores certas mas pouca resolução.`);
         if (fisica && (fisica.colisores || fisica.corpos)) avisos.push(`Física do Unity: ${fisica.colisores} colisor(es) sólido(s) (o resto, como plantas e enfeites, dá para atravessar), ${fisica.corpos} objeto(s) com física, ${fisica.pegaveis} de pegar.`);
       } else {
@@ -605,7 +608,7 @@
       const av = avisoTexturas(info);
       if (av) avisos.push(av);
       void V;
-      return { glb, triangulos, avisos, como, colocados, fisica, texturas: info };
+      return { glb, triangulos, avisos, como, colocados, fisica, texturas: info, ceu: ceu ? { nome: ceu.nome, tipo: ceu.tipo } : null };
     },
     /**
      * Converte um modelo para .glb. arquivos: Map caminho → Blob (o modelo e o que vier ao lado dele).

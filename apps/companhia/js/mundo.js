@@ -229,11 +229,15 @@
       return true;
     }
     /**
-     * O céu do cenário: um degradê próprio (azul claro no alto, claro no horizonte), igual para todos os temas. Sem
-     * cenário e sem andar (o retrato da personagem), fica o fundo do tema da pessoa.
+     * O céu do cenário: um degradê próprio (azul claro no alto, claro no horizonte), igual para todos os temas — ou o
+     * céu do Unity (o que veio com o mapa ou o escolhido em Cenário › Céu). Sem cenário e sem andar (o retrato da
+     * personagem), fica o fundo do tema da pessoa.
      */
     atualizarCeu() {
       const T = window.THREE, cena = this.palco.cena, quer = !!this.mapa || this.andando;
+      // o céu de verdade (skybox do Unity: o do mapa ou o escolhido, js/ceu.js) fica no lugar do degradê
+      if (C.ceus) C.ceus.mostrar(this.palco, quer ? C.ceus.paraOMundo(this) : null);
+      if (quer && C.ceus && C.ceus.estado(this.palco).ativo) { if (cena.background && cena.background.userData && cena.background.userData.ceuDoMundo) cena.background = null; return; }
       if (!quer) { if (cena.background && cena.background.userData && cena.background.userData.ceuDoMundo) cena.background = null; return; }
       if (!Mundo.ceu) {
         const c = document.createElement("canvas");
@@ -1018,6 +1022,8 @@
           saida.previas = new Map([...(saida.previas || []), ...(pacote.previas || [])]);
         } else saida.set(nome, blob);
       }
+      // o céu (skybox) das cenas e os materiais de céu: lidos antes de os shaders saírem (js/ceu.js)
+      if (C.ceus) { try { saida.ceus = await C.ceus.lerPacote(saida); } catch (e) { console.warn("céu do pacote", e); } }
       // ficam as cenas, os prefabs, os materiais (.mat), os materiais de física e, com uma cena, as malhas guardadas pelo
       // e texturas guardadas pelo Unity (.asset em ".../Mesh/" e ".../Texture2D/", ou todas se não houver essas pastas)
       const temCena = [...saida.keys()].some((n) => /\.unity$/i.test(n)), pastaMesh = [...saida.keys()].some((n) => /\/Mesh\/[^/]+\.asset$/i.test(n));

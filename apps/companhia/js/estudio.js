@@ -386,6 +386,7 @@
     async function receberMapa(entrada, nome) {
       const r = await converterEntrada(entrada, nome);
       if (!r) return;
+      if (r.ceu && C.ceus) C.ceus.escolher(""); // o mapa trouxe o céu da cena: é ele que aparece
       const arquivo = r.nome + ".glb";
       const reg = await C.mapas.guardar(r.nome, new Map([[arquivo, r.glb]]), arquivo);
       $carregando(true, "Abrindo o cenário...");
@@ -423,6 +424,28 @@
       const voo = botao("", () => alternarVoo());
       const avisoSala = el("p", { class: "fraco pequeno aviso-sala-cenario", style: { margin: 0 }, hidden: true });
       const doDisco = el("div", { class: "linha" });
+      // o céu (skybox do Unity: o do mapa ou um da lista, js/ceu.js)
+      const ceus = el("select", { class: "lnux-selecao", "aria-label": "Céu" });
+      const ceuAviso = el("p", { class: "fraco pequeno", style: { margin: 0 }, hidden: true });
+      const apagarCeu = botao("Apagar este céu", async () => {
+        const id = ceus.value;
+        if (!id || id === "padrao") return;
+        const reg = (await C.ceus.lista()).find((x) => x.id === id);
+        if (!reg || !(await LNUX.confirmar("Apagar céu", C.t("Apagar \"{nome}\" deste navegador?", { nome: reg.nome }), { rotulo: "Apagar", perigo: true }))) return;
+        await C.ceus.apagar(id);
+        C.ceus.escolher("", palco());
+        atualizar();
+      }, "pequeno");
+      const novoCeu = botao("Adicionar céu...", async () => {
+        const arqs = await LNUX.arquivos.abrir({ titulo: "Céu (skybox): .unitypackage, ZIP, .mat + .shader ou foto panorâmica", aceitar: ".unitypackage,.zip,.7z,.rar,.mat,.shader,.meta,.png,.jpg,.jpeg,.webp,.tga,.psd", multiplos: true });
+        if (!arqs.length) return;
+        const entrada = new Map();
+        for (const a of arqs) entrada.set(a.nome, await a.blob());
+        $carregando(true, "Abrindo o céu...");
+        try { await C.ceus.receber(entrada, palco()); } catch (e) { LNUX.erro(e); } finally { $carregando(false); }
+        atualizar();
+      }, "pequeno");
+      ceus.addEventListener("change", () => { C.ceus.escolher(ceus.value, palco()); atualizar(); });
       // guarda o ajuste: no aparelho (os cenários guardados) e, numa sala de quem mexe, vai para todos
       // a luz: sol, céu, hora do dia, as luzes do mapa e a luz calculada por raios (js/luzes.js)
       const luz = C.painelDeLuz({ palco, mexe: () => { const n = ctx.naSala && ctx.naSala(); return !n || n.dono; }, salvarAjuste: () => salvarAjuste() });
@@ -447,6 +470,17 @@
           : "Na sala, o cenário é o de quem criou: só essa pessoa muda o tamanho, a posição e o começo, e só ela pode voar.";
         mapas.disabled = !!naSala; // na sala, abrir outro cenário aqui só mudaria para mim
         for (const b of doDisco.querySelectorAll("button")) b.disabled = !!naSala;
+        if (C.ceus) {
+          const lc = await C.ceus.lista(), e = C.ceus.escolha(), doMapa = m.webc && m.webc.ceu && m.webc.ceu.nome;
+          ceus.replaceChildren(el("option", { value: "" }, doMapa ? C.t("Automático: o do cenário ({nome})", { nome: doMapa }) : C.t("Automático (o do cenário, se ele tiver um)")),
+            el("option", { value: "padrao", selected: e === "padrao" }, C.t("Degradê simples")),
+            ...lc.map((x) => el("option", { value: x.id, selected: x.id === e }, x.nome + (x.tipo === "shader" ? " · shader" : ""))));
+          apagarCeu.disabled = !lc.some((x) => x.id === e);
+          await C.ceus.mostrar(palco(), (m.mapa || m.andando) ? C.ceus.paraOMundo(m) : null);
+          const est = C.ceus.estado(palco());
+          ceuAviso.hidden = !est.aviso && (m.mapa || m.andando);
+          ceuAviso.textContent = est.aviso || (!(m.mapa || m.andando) ? C.t("O céu aparece com um cenário aberto ou andando.") : "");
+        }
         const l = await C.mapas.lista(), id = m.info ? m.info.id : "";
         mapas.replaceChildren(el("option", { value: "" }, naSala && m.info ? C.t("{nome} (o da sala)", { nome: m.info.nome }) : "Sem cenário (chão simples)"), ...l.map((x) => el("option", { value: x.id, selected: x.id === id }, `${x.nome} (${LNUX.bytes(x.tamanho)})`)));
         if (!m.info) { ajustes.replaceChildren(); return; }
@@ -483,6 +517,11 @@
         el("label", { class: "lnux-campo" }, el("span", {}, "Cenário"), mapas),
         doDisco,
         ajustes,
+        C.ceus ? el("div", { class: "ajustes", id: "cenario-ceu" },
+          el("div", { class: "linha" }, el("label", { class: "lnux-campo", style: { flex: 1 } }, el("span", {}, "Céu"), ceus)),
+          el("div", { class: "linha" }, novoCeu, apagarCeu),
+          ceuAviso,
+          el("p", { class: "fraco pequeno", style: { margin: 0 } }, "Céus do Unity (skybox): o pacote com o material de céu e o shader dele (o shader roda de verdade, animado), os céus prontos (6 Sided, Cubemap, Panoramic, Procedural) ou uma foto 360°. Um mundo do Unity convertido traz o céu da cena junto.")) : null,
         luz,
         faixa("Velocidade ao andar", 0.5, 2.5, 0.1, m.cfg.velocidade, (v) => { m.cfg.velocidade = v; m.salvarCfg(); }, (v) => " " + v.toFixed(1) + "×"),
         el("p", { class: "fraco pequeno", style: { margin: 0 } }, "Abre cenários prontos (.glb). Mapas do Blender, Unity (.unitypackage), .fbx, .obj e outros: converta na página Conversão (com a prévia, a resolução e o formato das texturas)."),
@@ -565,7 +604,13 @@
       "-",
       { rotulo: "Ajustar esqueleto...", acao: painelEsqueleto, ativo: ehVRM },
     ];
-    return { painelCaptura, painelMovimentos, painelCenario, painelEsqueleto, alternarCaptura, alternarAndar, alternarVoo, tocar, parar, importarMovimentos, receberMovimentos, importarMapa, receberMapa, converterMapa, salvarMapa,
+    /** Um céu solto no palco (o .unitypackage de um skybox): guarda, escolhe e mostra. */
+    async function receberCeu(entrada) {
+      $carregando(true, "Abrindo o céu...");
+      try { await C.ceus.receber(entrada, palco()); } finally { $carregando(false); }
+      if (aberto && aberto.atualizar) aberto.atualizar();
+    }
+    return { receberCeu, painelCaptura, painelMovimentos, painelCenario, painelEsqueleto, alternarCaptura, alternarAndar, alternarVoo, tocar, parar, importarMovimentos, receberMovimentos, importarMapa, receberMapa, converterMapa, salvarMapa,
       abrirMapaGuardado, aplicarAndar, aoAbrirPersonagem, itensDoMenu, fechar, converterEntrada, avisarConversao, atualizar: () => { if (aberto && aberto.atualizar) aberto.atualizar(); }, get aberto() { return aberto && aberto.id; } };
   };
 })();
