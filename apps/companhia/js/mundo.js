@@ -31,6 +31,12 @@
   const LISTA = "companhia:mapas";
   const chaveMapa = (id) => "companhia:mapa:" + id;
   const MODELO = /\.(glb|gltf|fbx|obj)$/i;
+  /** Solta da placa de vídeo as malhas, os materiais e as texturas de um modelo. */
+  const soltarModelo = (obj) => obj.traverse((o) => {
+    if (!o.isMesh) return;
+    o.geometry.dispose();
+    for (const m of [].concat(o.material || [])) { for (const v of Object.values(m)) if (v && v.isTexture) v.dispose(); m.dispose(); }
+  });
   const PIXEL = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
 
   /**
@@ -385,8 +391,11 @@
       const alvoEditavel = (e) => { const t = e.target; return t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)); };
       const TECLAS = { KeyW: "frente", ArrowUp: "frente", KeyS: "tras", ArrowDown: "tras", KeyA: "esquerda", ArrowLeft: "esquerda", KeyD: "direita", ArrowRight: "direita",
         ShiftLeft: "correr", ShiftRight: "correr", Space: "pular", KeyC: "descer" };
+      // (com o site do WEBC por cima do jogo, ou a janela Opções aberta, as teclas são deles: antes o W andava com a
+      // personagem na sala por trás da loja e o Espaço não rolava a página nem apertava os botões)
+      const coberto = () => !!document.querySelector(".lnux-fundo-modal, .jogo-opcoes-fundo") || document.documentElement.dataset.webc === "site";
       window.addEventListener("keydown", (e) => {
-        if (!this.andando || alvoEditavel(e) || e.ctrlKey || e.metaKey || e.altKey || document.querySelector(".lnux-fundo-modal")) return;
+        if (!this.andando || alvoEditavel(e) || e.ctrlKey || e.metaKey || e.altKey || coberto()) return;
         if (e.code === "KeyV") { e.preventDefault(); if (!e.repeat && !this.alternarVoo() && !this.podeVoar()) this.palco.emit("voo-negado"); return; }
         if (e.code === "KeyF") { e.preventDefault(); if (!e.repeat) this.trocarCamera(); return; }
         if (e.code === "KeyQ") { e.preventDefault(); if (!e.repeat) { if (this.cfg.camera !== "ombro") this.trocarCamera("ombro"); else this.trocarOmbro(); } return; }
@@ -799,6 +808,9 @@
      */
     async abrirMapa(arquivos, info) {
       const T = window.THREE, V = window.CompanhiaVRM;
+      // cada abertura tem a sua vez: escolher outro cenário (ou tirar o cenário) enquanto este abre faz este desistir
+      // (antes, o que terminasse por último ficava, mesmo que fosse o escolhido antes)
+      const vez = (this.vezMapa = (this.vezMapa || 0) + 1);
       const nomes = [...arquivos.keys()];
       const principal = info.principal && arquivos.has(info.principal) ? info.principal
         : nomes.filter((n) => MODELO.test(n)).sort((a, b) => (/\.gl(b|tf)$/i.test(b) - /\.gl(b|tf)$/i.test(a)) || arquivos.get(b).size - arquivos.get(a).size)[0];
@@ -847,6 +859,7 @@
         triangulos += g.index ? g.index.count / 3 : (g.attributes.position ? g.attributes.position.count / 3 : 0);
       });
       if (!triangulos) throw new Error("Esse arquivo não tem nenhuma malha para servir de cenário.");
+      if (vez !== this.vezMapa) { soltarModelo(objeto); return null; }
       this.tirarMapa();
       this.mapa = objeto;
       this.prepararAnimacoes(objeto);
@@ -954,16 +967,13 @@
       this.mixer.setTime(agora);
     }
     tirarMapa() {
+      this.vezMapa = (this.vezMapa || 0) + 1; // (o cenário que ainda estava abrindo não entra mais)
       if (!this.mapa) return;
       if (this.mixer) { this.mixer.stopAllAction(); this.mixer.uncacheRoot(this.mapa); this.mixer = null; }
       this.animacoes = [];
       if (this.luzes) this.luzes.limpar();
       this.palco.cena.remove(this.mapa);
-      this.mapa.traverse((o) => {
-        if (!o.isMesh) return;
-        o.geometry.dispose();
-        for (const m of [].concat(o.material || [])) { for (const v of Object.values(m)) if (v && v.isTexture) v.dispose(); m.dispose(); }
-      });
+      soltarModelo(this.mapa);
       if (this.colisor) { this.colisor.geometry.dispose(); this.colisor = null; }
       if (this.fisica) this.fisica.limpar();
       this.plantas = null;

@@ -164,7 +164,7 @@ async function baixar(url, destino) {
     ok(marcado === "true", "no anel, a ação tocando fica marcada");
 
     // a pose que vai para a sala (os outros veem a ação)
-    const sala = await ev(() => { const e = C.Sala.prototype.meuEstado.call({ palco: window.Companhia.palco, gesto: [0, ""], mochila: null, captura: null }); return { pose: e.pose && Object.keys(e.pose).length, qd: e.qd, ac: e.ac }; });
+    const sala = await ev(() => { const e = C.Sala.prototype.meuEstado.call({ palco: window.Companhia.palco, gesto: [0, ""], mochila: null, captura: null, poseDoVR: C.Sala.prototype.poseDoVR }); return { pose: e.pose && Object.keys(e.pose).length, qd: e.qd, ac: e.ac }; });
     ok(sala.pose >= 15 && sala.qd && sala.qd[1] < -0.3 && sala.ac === "Agachar", `numa sala, vão a pose e o quadril da ação (${sala.pose} ossos, quadril ${sala.qd && sala.qd[1]})`);
 
     // teclas: 3 escolhe o terceiro item (o braço)

@@ -442,7 +442,9 @@
   // ── Abrir personagem ─────────────────────────────────────────────────
 
   let pronto = false; // fim da abertura (histórico, reanálise e saudação) — os testes esperam por ele
+  let abrindoPersonagem = 0; // cada abertura tem o seu número: trocar de novo no meio faz a anterior desistir
   async function abrirPersonagem(id, { saudar = true } = {}) {
+    const minha = ++abrindoPersonagem, desistiu = () => minha !== abrindoPersonagem;
     pronto = false;
     $("#palco-carregando").textContent = "Carregando...";
     $("#palco-carregando").hidden = false;
@@ -451,11 +453,16 @@
       if (pedido) pedido.abort();
       palco.descarregar(); // tira a anterior antes de ler a nova (o desenho e a leitura do ZIP disputam o aparelho)
       const p = await C.lerPersonagem(id);
+      if (desistiu()) return;
       if (!p) throw new Error("Essa personagem não está mais guardada.");
       if (p.tipo !== "vrm" && !live2d) { await mostrarVazio(); LNUX.aviso("Falta o núcleo do Live2D (veja o aviso na tela). Personagens VRoid (.vrm) abrem sem ele.", "alerta"); return; }
       await usarPalco(p.tipo === "vrm" ? "vrm" : "live2d");
+      if (desistiu()) return;
       reduziuPorFalha = null;
-      await palco.carregar(p);
+      // (se outra personagem foi escolhida enquanto esta abria, o palco devolve null; antes, esta ficava como a atual
+      // com o modelo da outra na tela, ou o erro dela tirava a outra do palco)
+      const carregada = await palco.carregar(p);
+      if (desistiu() || !carregada) return;
       if (reduziuPorFalha) {
         // guarda o tamanho que funcionou, para não tentar de novo da próxima vez
         p.qualidade = String(palco.limiteUsado);
@@ -476,21 +483,24 @@
       atualizarChipRoupa();
       atualizarChipMovimento();
       await estudio.aoAbrirPersonagem(); // o cenário e os movimentos de andar em uso (só personagens VRoid)
+      if (desistiu()) return;
       if (jogando()) { est = { afeto: 0, fatos: [], pessoa: "" }; return; } // jogar: sem memória, saudação nem chat bot
       est = await mem.estado(id);
+      if (desistiu()) return;
       atualizarAfeto();
       await desenharHistorico();
       const { passou, estado } = await mem.visitar(id);
+      if (desistiu()) return;
       est = estado;
       // reanalisa o que ficou das conversas anteriores (local sempre; IA leve se houver conversa nova suficiente)
       const r = await analisarMemoria(true);
-      if (saudar) await saudacao(passou, r);
+      if (saudar && !desistiu()) await saudacao(passou, r);
     } catch (e) {
+      if (desistiu()) return; // (o erro é de uma personagem que já foi trocada: não tira a nova do palco)
       LNUX.erro(e);
       await mostrarVazio();
     } finally {
-      $("#palco-carregando").hidden = true;
-      pronto = true;
+      if (!desistiu()) { $("#palco-carregando").hidden = true; pronto = true; }
     }
   }
 

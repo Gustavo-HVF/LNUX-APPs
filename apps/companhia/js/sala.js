@@ -39,7 +39,7 @@
    * sala para sempre); sinal: o AbortSignal da vez na sala (sair cancela o que ainda estava a caminho). Quem desistiu
    * recebe um erro com .cancelado (e .saiu, se foi porque a pessoa saiu da sala).
    */
-  async function pedir(metodo, rota, { json, corpo, como = "json", chave, base = "/api/sala", tempo = 0, sinal = null } = {}) {
+  async function pedir(metodo, rota, { json, corpo, como = "json", chave, base = "/api/sala", tempo = 0, sinal = null, keepalive = false } = {}) {
     const cabecalhos = {};
     if (json !== undefined) cabecalhos["Content-Type"] = "application/json";
     if (chave) cabecalhos["X-Sala-Chave"] = chave;
@@ -53,7 +53,7 @@
       { cancelado: true, saiu: !!(sinal && sinal.aborted) });
     try {
       let r;
-      try { r = await fetch(base + (rota ? "/" + rota : ""), { method: metodo, headers: cabecalhos, body: json !== undefined ? JSON.stringify(json) : corpo, signal: controle.signal }); }
+      try { r = await fetch(base + (rota ? "/" + rota : ""), { method: metodo, headers: cabecalhos, body: json !== undefined ? JSON.stringify(json) : corpo, signal: controle.signal, keepalive }); }
       catch (e) {
         if (controle.signal.aborted) throw cancelado();
         throw new Error("O servidor da sala não respondeu. O link ainda vale? (quem criou a sala precisa estar com ela aberta)");
@@ -302,7 +302,8 @@
       try {
         const blob = await pedir("GET", `${this.sala.codigo}/item/${this.id}?v=${versao}`, { como: "blob", sinal: this.sala.sinal() });
         const { def, malhas, animacoes } = await C.abrirItem(blob);
-        if (versao !== this.itemVersao) return;
+        // (trocou de item, ou a pessoa saiu da sala enquanto o item chegava: senão ele ficaria solto no cenário)
+        if (versao !== this.itemVersao || !this.grupo.parent) return;
         if (this.item) this.item.descartar();
         this.itemNos = null;
         const palco = this.sala.palco;
@@ -589,7 +590,7 @@
           const glb = await pedir("GET", `${codigo}/mapa?v=${info.mapa.arquivo || info.mapa.versao}`, { como: "blob" });
           aoProgresso("Abrindo o cenário...");
           await mundo.abrirMapa(new Map([["sala.glb", glb]]), { nome: info.mapa.nome, principal: "sala.glb", ajuste: { ...(info.mapa.ajuste || {}) } });
-        } else if (mundo.mapa) mundo.tirarMapa();
+        } else mundo.tirarMapa(); // (também cancela um cenário que ainda estava abrindo)
       } catch (e) {
         pedir("POST", `${codigo}/sair`, { json: { id: eu.id, segredo: eu.segredo } }).catch(() => {});
         throw e;
@@ -782,8 +783,9 @@
       } finally { this.trocandoMapa = false; }
     }
     async trocarMapaAgora() {
-      const info = await Sala.consultar(this.codigo), mundo = this.palco.mundo;
-      if (!this.dentro) return;
+      const vez = this.vez, codigo = this.codigo;
+      const info = await pedir("GET", codigo, { tempo: ESPERA.pequeno, sinal: this.sinal() }), mundo = this.palco.mundo;
+      if (!this.dentro || vez !== this.vez) return; // saiu (ou já está em outra sala): o cenário daquela não vale mais
       this.info = info;
       if (!info.mapa) { this.mapaArquivo = 0; mundo.tirarMapa(); return; }
       const arquivo = info.mapa.arquivo || info.mapa.versao;
@@ -794,8 +796,8 @@
         this.aoMudar();
         return;
       }
-      const glb = await pedir("GET", `${this.codigo}/mapa?v=${arquivo}`, { como: "blob", sinal: this.sinal() });
-      if (!this.dentro) return;
+      const glb = await pedir("GET", `${codigo}/mapa?v=${arquivo}`, { como: "blob", sinal: this.sinal() });
+      if (!this.dentro || vez !== this.vez) return;
       await mundo.abrirMapa(new Map([["sala.glb", glb]]), { nome: info.mapa.nome, principal: "sala.glb", ajuste: { ...(info.mapa.ajuste || {}) } });
       this.mapaArquivo = arquivo;
       this.aoMensagem({ sistema: true, texto: C.t("O cenário da sala agora é \"{nome}\".", { nome: info.mapa.nome }) });
@@ -878,7 +880,9 @@
       this.receberPrivado({}); // os chats privados fecham
       for (const r of this.remotos.values()) r.descartar();
       this.remotos.clear();
-      if (codigo && eu && !caiu) pedir("POST", `${codigo}/sair`, { json: { id: eu.id, segredo: eu.segredo } }).catch(() => {});
+      // keepalive: o aviso de saída chega mesmo quando a pessoa fecha a aba (antes o navegador cancelava o pedido e os
+      // outros viam a personagem parada na sala até o servidor desistir dela)
+      if (codigo && eu && !caiu) pedir("POST", `${codigo}/sair`, { json: { id: eu.id, segredo: eu.segredo }, keepalive: true }).catch(() => {});
       this.aoMudar();
     }
     /** Fecha a sala para todos (só quem criou). */

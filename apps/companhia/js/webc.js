@@ -299,7 +299,12 @@
     estado.conteudo.replaceChildren(pag);
     estado.conteudo.scrollTop = 0;
     desenharEu();
-    try { estado.atual = (await PAGINAS[pagina](pag, opcoes)) || null; } catch (e) { LNUX.erro(e); }
+    let aberta = null;
+    try { aberta = (await PAGINAS[pagina](pag, opcoes)) || null; } catch (e) { LNUX.erro(e); }
+    // (foi para outra página, ou o site fechou, enquanto esta abria: ela fecha na hora; antes ela ficava como a atual e
+    // a que estava na tela nunca fechava, com a lista de salas consultando o servidor para sempre)
+    if (estado.trocando !== minha || !pag.isConnected) { if (aberta) { try { aberta.fechar(); } catch (e) { console.warn(e); } } return; }
+    estado.atual = aberta;
     requestAnimationFrame(() => requestAnimationFrame(() => pag.classList.remove("webc-entra")));
   }
 
@@ -352,6 +357,7 @@
     "Teclado: o Tab mostra onde está o foco; os menus do idioma e de você andam com as setas, a paleta de temas também, e o Esc fecha e volta ao botão. As janelas e as Opções do jogo prendem o Tab dentro delas, e o Enter num botão do jogo aperta o botão (antes abria o bate-papo).",
     "No celular, os botões do site ficaram maiores para o dedo (pelo menos 40–44 px), como os do Estúdio de itens, do perfil e da sala.",
     "Conversão: as quatro escolhas (avatar, mapa, roupa e PC → Meta Quest) ficam numa grade 2 × 2 e cabem inteiras na tela, também no celular.",
+    "Correções: trocar de personagem (ou de cenário) antes da anterior terminar de abrir fica com a última escolhida; fechar a aba sai da sala na hora (os outros não veem mais a personagem parada); com o site ou as Opções por cima do jogo, o W A S D não anda mais com a personagem e o Espaço volta a rolar a página; a prévia da Conversão não junta dois modelos um dentro do outro; entrar no VR de novo não duplica o raio das mãos; e o item de quem sai da sala não fica mais solto no cenário.",
     "PC → Meta Quest: na página Conversão, o novo botão deixa a sua personagem .vrm leve para o óculos, no padrão da classificação do VRChat para Quest. Escolha o nível (Excelente, Bom, Médio ou Ruim) e o tamanho das texturas: os triângulos são reduzidos sem estragar a forma, o rosto e as juntas, as malhas presas nos ossos viram uma, as texturas viram um atlas só e o balanço pode sair. Uma tabela mostra antes → depois; baixe o .vrm, salve como versão da personagem ou carregue o avatar. O resultado de \"converter avatar\" também tem \"Otimizar para Meta Quest\".",
     "Meta Quest (VR): abra o site no navegador do óculos e aperte o botão VR no canto do jogo. A visão é 360° (a cabeça da personagem segue a sua), o tamanho vem da altura dos seus olhos, dar passos anda e se abaixar abaixa a personagem. Os controles — ou as suas mãos de verdade, com o rastreamento de mãos — levam as mãos e os dedos dela; o analógico anda e vira, A pula, X voa, o aperto pega e joga os objetos do mapa. Um painel na sua frente tem as expressões, as ações, o movimento, o bate-papo com teclado e as Opções. Na sala, todos veem os seus braços e mãos.",
     "Roupas no corpo: as roupas que vêm em outros arquivos do pacote (Conversão › \"Junto da personagem\") agora são vestidas no avatar pelos ossos — no tamanho, no lugar e na pose certos, mesmo em outra unidade (metros ou centímetros) ou de costas — e os pontos que entravam no corpo saem para fora. Antes elas podiam encolher ou ficar dentro do corpo. E no Editor de personagem, cada peça tem Tamanho e lugar: tamanho, folga (afasta do corpo), altura, frente/trás e lados, com a prévia na hora; vale no palco e na sala.",
@@ -543,6 +549,7 @@
   }
   function esconder() {
     if (!estado.raiz) return;
+    estado.trocando = null; // (uma página que ainda estava abrindo não aparece mais)
     if (estado.atual) { try { estado.atual.fechar(); } catch (e) { console.warn(e); } }
     estado.atual = null;
     estado.conteudo.replaceChildren();

@@ -80,21 +80,31 @@
       this.camera.aspect = w / h;
       this.camera.updateProjectionMatrix();
     }
+    /** Solta da placa de vídeo as malhas, os materiais e as texturas de um modelo. */
+    static soltar(obj) {
+      obj.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); for (const m of [].concat(o.material)) { for (const v of Object.values(m)) if (v && v.isTexture) v.dispose(); m.dispose(); } } });
+    }
+    /** Tira o modelo da prévia (e o que ainda estava abrindo não entra mais). */
     limpar() {
+      this.vez = (this.vez || 0) + 1;
       if (!this.objeto) return;
       this.cena.remove(this.objeto);
-      this.objeto.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); for (const m of [].concat(o.material)) { for (const v of Object.values(m)) if (v && v.isTexture) v.dispose(); m.dispose(); } } });
+      Previa.soltar(this.objeto);
       this.objeto = null; this.vrm = null; this.gltf = null;
     }
     /** Mostra um .vrm (vrm: true) ou um .glb. */
     async mostrar(blob, { vrm = false } = {}) {
+      // cada pedido tem a sua vez: se outro começou (ou a prévia foi limpa ou fechada) enquanto este abria, este é
+      // jogado fora (antes, dois pedidos seguidos deixavam o primeiro modelo para sempre na cena, um dentro do outro)
+      const vez = (this.vez = (this.vez || 0) + 1);
       await C.prepararVRM();
       const T = window.THREE, V = window.CompanhiaVRM;
-      this.limpar();
       const carregador = vrm ? new V.GLTFLoader() : C.carregadorGLTF();
       if (vrm) carregador.register((p) => new V.VRMLoaderPlugin(p));
       let gltf;
       try { gltf = await carregador.parseAsync(await blob.arrayBuffer(), ""); } finally { if (carregador.soltar) carregador.soltar(); }
+      if (vez !== this.vez || this.fechado) { Previa.soltar(gltf.scene); return false; }
+      this.limpar();
       const obj = gltf.scene;
       this.gltf = gltf;
       if (vrm && gltf.userData.vrm) { this.vrm = gltf.userData.vrm; if (this.vrm.meta && this.vrm.meta.metaVersion === "0") obj.rotation.y = Math.PI; }
@@ -112,6 +122,7 @@
       this.camera.near = Math.max(0.01, this.raio / 2000);
       this.camera.far = this.raio * 50;
       this.camera.updateProjectionMatrix();
+      return true;
     }
     fechar() { this.fechado = true; this.observador.disconnect(); this.limpar(); this.render.dispose(); }
   }
@@ -164,6 +175,7 @@
         vazio.hidden = true;
         await previa.mostrar(f.blob, { vrm: true });
         const m = await C.quest.medir(f.blob);
+        if (fonte !== f) return; // (escolheu outra enquanto esta abria)
         medidas.replaceChildren(el("p", {}, t("Agora: {nivel} no Quest ({tri} triângulos, {mat} materiais, {mb} MB de texturas).",
           { nivel: C.quest.nomeDoNivel(m.classificacao.geral), tri: m.triangulos.toLocaleString(), mat: m.materiais, mb: m.texturasMB })));
       };
@@ -208,7 +220,10 @@
         otimizar.disabled = true;
         const prog = el("p", { class: "ia-resultado testando" }, t("Lendo o avatar..."));
         area.replaceChildren(prog); area.hidden = false;
-        resultado = await C.quest.otimizar(fonte.blob, { triangulos: +nivel.value, textura: +textura.value, atlas: atlas.checked, semBalanco: semBalanco.checked }, (s) => { prog.textContent = s; });
+        const de = fonte;
+        const r = await C.quest.otimizar(de.blob, { triangulos: +nivel.value, textura: +textura.value, atlas: atlas.checked, semBalanco: semBalanco.checked }, (s) => { prog.textContent = s; });
+        if (fonte !== de) return; // escolheu outro avatar enquanto otimizava: este resultado não vale mais
+        resultado = r;
         await previa.mostrar(resultado.vrm, { vrm: true });
         mostrar();
         otimizar.disabled = false;
@@ -319,9 +334,12 @@
         mostrarAjuste();
         converter.disabled = false;
       }
+      let geracao = 0;
       async function gerar() {
-        const textura = selTextura.value ? arquivos.get(selTextura.value) : null;
-        resultado = await C.roupa.vestir(roupa, avatar, ajuste, { textura, maior: +resolucao.value, balanco: balanco.checked });
+        const minha = ++geracao, textura = selTextura.value ? arquivos.get(selTextura.value) : null;
+        const r = await C.roupa.vestir(roupa, avatar, ajuste, { textura, maior: +resolucao.value, balanco: balanco.checked });
+        if (minha !== geracao) return; // mexeu no ajuste de novo enquanto vestia: vale a mais nova
+        resultado = r;
         vazio.hidden = true;
         await previa.mostrar(resultado.vrm, { vrm: true });
       }

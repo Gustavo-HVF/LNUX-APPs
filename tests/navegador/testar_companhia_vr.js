@@ -322,6 +322,19 @@ function xrFalso() {
     e = await ev(() => { const p = window.Companhia.palco; return { pai: p.camera.parent ? p.camera.parent.name : null, xr: p.renderer.xr.enabled, cabeca: p.ossoBruto("head").scale.x, marca: "vr" in document.documentElement.dataset, emVR: p.mundo.emVR, botao: document.getElementById("jogo-vr").getAttribute("aria-pressed"), rig: !!p.cena.getObjectByName("vr-rig") }; });
     ok(!e.pai && !e.xr && e.cabeca > 0.5 && !e.marca && !e.emVR && e.botao === "false" && !e.rig, "sair do VR volta a câmera do jogo, a cabeça e o botão");
     await foto("vr-saiu");
+
+    // ── entrar de novo: os controles (os mesmos objetos a cada sessão) não acumulam raios, bolinhas nem ouvintes ──
+    await pagina.click("#jogo-vr");
+    await pagina.waitForFunction(() => C.vr.ativo, null, { timeout: 10000 });
+    await esperar(500);
+    e = await ev(() => {
+      const xr = window.Companhia.palco.renderer.xr, raio = xr.getController(0), grip = xr.getControllerGrip(0);
+      const ouv = (raio._listeners && raio._listeners.selectstart) || [];
+      return { raios: raio.children.filter((o) => o.name === "vr-raio").length, marcas: grip.children.filter((o) => o.name === "vr-marca-mao").length, ouvintes: ouv.length };
+    });
+    ok(e.raios === 1 && e.marcas === 1 && e.ouvintes === 1, `entrar no VR de novo: um raio, uma bolinha e um ouvinte do gatilho por controle (${e.raios}, ${e.marcas}, ${e.ouvintes})`);
+    await ev(() => C.vr.sair());
+    await pagina.waitForFunction(() => !C.vr.ativo, null, { timeout: 5000 });
   } catch (err) {
     erros.push("exceção: " + (err && err.stack || err));
     console.log(err);

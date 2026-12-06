@@ -86,6 +86,19 @@ const ok = (c, m) => { if (c) { passos++; console.log("  ✔ " + m); } else { er
     await pagina.waitForFunction((n) => C.listarPersonagens().then((l) => l.length > n), lista0, { timeout: 60000 });
     ok(true, "\"Carregar o avatar\" importa a personagem");
 
+    // a prévia com dois pedidos seguidos (escolheu outro arquivo antes do primeiro abrir) mostra só o último; limpar
+    // (o X) no meio de uma abertura deixa a prévia vazia
+    const previa = await ev(async () => {
+      const div = document.createElement("div"); div.style.cssText = "width:120px;height:120px"; document.body.append(div);
+      const pv = new C.PreviaConversao(div), luzes = pv.cena.children.length, a = await C.bonecoYBot(), b = C.bonecoPadrao();
+      await Promise.all([pv.mostrar(a, { vrm: true }), pv.mostrar(b, { vrm: true })]);
+      const seguidas = pv.cena.children.length - luzes;
+      const abrindo = pv.mostrar(a, { vrm: true }); pv.limpar(); await abrindo;
+      const limpa = pv.cena.children.length - luzes;
+      pv.fechar(); div.remove();
+      return { seguidas, limpa };
+    });
+    ok(previa.seguidas === 1 && previa.limpa === 0, `a prévia mostra só o último modelo pedido (${previa.seguidas}) e limpar no meio a deixa vazia (${previa.limpa})`);
     ok(consola.length === 0, "sem erros no console" + (consola.length ? ": " + consola.slice(0, 3).join(" | ") : ""));
   } catch (e) {
     erros.push("exceção: " + (e && e.stack || e));

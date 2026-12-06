@@ -48,9 +48,12 @@
         const blob = await ctx.arquivoDoCenario(v);
         if (minha !== vez) return;
         await C.prepararVRM();
-        vitrine = new C.Vitrine(previa);
-        await vitrine.mostrar("mundo", blob, "cenario.glb");
+        // (escolheu outro cenário, ou fechou a janela, enquanto o 3D carregava: antes esta prévia era criada mesmo assim
+        // e ficava desenhando para sempre, às vezes ao lado da outra)
         if (minha !== vez) return;
+        const esta = (vitrine = new C.Vitrine(previa));
+        await esta.mostrar("mundo", blob, "cenario.glb");
+        if (minha !== vez) { esta.destruir(); if (vitrine === esta) vitrine = null; return; }
         const a = previa.querySelector(".vitrine-aviso");
         if (a) a.remove();
         previa.dataset.pronta = "1";

@@ -395,7 +395,7 @@
           const mao = it.naMao();
           lista.replaceChildren(...(l.length ? l.map((x) => {
             const naMao = !!(mao && mao.reg.id === x.id);
-            const mini = x.miniatura instanceof Blob ? el("img", { class: "jogo-inv-mini", src: URL.createObjectURL(x.miniatura), alt: "" }) : el("span", { class: "jogo-inv-mini", html: ICONES.itens });
+            const mini = x.miniatura instanceof Blob ? el("img", { class: "jogo-inv-mini", src: URL.createObjectURL(x.miniatura), alt: "", onload: (e) => URL.revokeObjectURL(e.target.src), onerror: (e) => URL.revokeObjectURL(e.target.src) }) : el("span", { class: "jogo-inv-mini", html: ICONES.itens });
             return el("div", { class: "jogo-inv" + (naMao ? " na-mao" : ""), "data-item": x.id }, mini,
               el("span", { class: "jogo-inv-nome" }, el("b", { translate: "no" }, x.nome), el("span", { class: "fraco pequeno" }, x.origem === "loja" ? t("da loja") : t("criado por você"))),
               el("div", { class: "jogo-inv-botoes" },
