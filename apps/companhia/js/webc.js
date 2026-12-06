@@ -287,7 +287,12 @@
     estado.conteudo.replaceChildren(pag);
     estado.conteudo.scrollTop = 0;
     desenharEu();
-    try { estado.atual = (await PAGINAS[pagina](pag, opcoes)) || null; } catch (e) { LNUX.erro(e); }
+    let aberta = null;
+    try { aberta = (await PAGINAS[pagina](pag, opcoes)) || null; } catch (e) { LNUX.erro(e); }
+    // (foi para outra página, ou o site fechou, enquanto esta abria: ela fecha na hora; antes ela ficava como a atual e
+    // a que estava na tela nunca fechava, com a lista de salas consultando o servidor para sempre)
+    if (estado.trocando !== minha || !pag.isConnected) { if (aberta) { try { aberta.fechar(); } catch (e) { console.warn(e); } } return; }
+    estado.atual = aberta;
     requestAnimationFrame(() => requestAnimationFrame(() => pag.classList.remove("webc-entra")));
   }
 
@@ -527,6 +532,7 @@
   }
   function esconder() {
     if (!estado.raiz) return;
+    estado.trocando = null; // (uma página que ainda estava abrindo não aparece mais)
     if (estado.atual) { try { estado.atual.fechar(); } catch (e) { console.warn(e); } }
     estado.atual = null;
     estado.conteudo.replaceChildren();
