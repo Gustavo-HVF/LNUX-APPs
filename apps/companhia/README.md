@@ -127,7 +127,8 @@ Com a personagem, a tela é só o jogo (`js/jogo.js`):
   de uns segundos ela volta ao normal sozinha), e os outros na sala veem. Os desenhos são próprios (SVG, sem emoji).
 - **No canto**, o **bate-papo** (abre e fecha a conversa da sala por cima do jogo; um número mostra as mensagens novas;
   Enter abre, Esc fecha), o **vídeo numa tela** e o **menu de ações** (tecla **B**): o anel com as animações do VRChat
-  convertidas — sentar, deitar, se abaixar, emotes (veja "Animações do VRChat e o menu de ações").
+  convertidas — sentar, deitar, se abaixar, emotes (veja "Animações do VRChat e o menu de ações") — e o
+  **companheiro** (tecla **N**: o bot que anda com você no mapa; veja "Companheiro").
 - **Câmeras** (a tecla **F** troca, ou *Opções › Câmera*):
   - **Terceira pessoa**: atrás da personagem, com a distância, a altura e o lado da câmera ajustáveis.
   - **No ombro**: a câmera ao lado do ombro (a tecla **Q** liga e troca o lado), com quanto afastar e a distância.
@@ -872,6 +873,33 @@ personagem; em **Andar pelo cenário** ela anda por ele:
   A captura pela câmera funciona junto: você anda com as teclas e os braços e o rosto seguem a câmera.
 - Rosto / Busto / Corpo voltam ao retrato.
 
+### Companheiro (um bot que anda com você)
+
+Em *Opções › Companheiro* (tecla **N**, ou o botão do canto) você escolhe quem anda com você no mapa: o **Y Bot** ou
+uma das suas personagens VRoid (`.vrm`, com a roupa, as peças escondidas, as texturas e o ajuste do esqueleto que
+você deixou). Ele aparece do seu lado e fica guardado: da próxima vez que você andar pelo cenário, ele volta.
+
+- **Ordens**: **Seguir** (vem atrás de você, um pouco à direita; corre quando você corre ou fica longe; parado,
+  vira a cabeça e o corpo para você), **Ficar aqui**, **Vir até mim**, **Ir até onde olho** (a janela fecha e ele vai
+  até o ponto do mapa no meio da tela), **Passear** (anda por perto, até uns 5 m, e para de vez em quando) e
+  **Acenar**. Recebendo uma ordem, ele fala (um balão com uma frase curta; dá para desligar).
+- **Objetos do mapa** (os de pegar, dos mapas do Unity com VRC Pickup; veja "Objetos com física"): **Pegar e trazer** (vai até o
+  objeto que a câmera aponta, ou o mais perto dele, pega com a mão, traz e entrega na sua frente), **Buscar e jogar
+  para mim** (de longe, joga em arco para a sua mão: com a mão livre, você **pega no ar**), **Entregar**, **Jogar** e
+  **Soltar aqui**. Na mão dele, você não pega o objeto; numa sala, os outros veem o objeto ir junto.
+- **Animação**: escolha um movimento dos seus pacotes (Movimento › Pacotes de movimento: sentar, dançar, emotes do
+  VRChat, `.vrma`, `.fbx`, `.bvh`) e **Tocar**; andar tira a animação, como a sua (para ele ficar fazendo, use
+  *Ficar aqui*). **Imitar as minhas ações**: ele toca a mesma ação do menu de ações (B) que você, faz a mesma
+  expressão e pula junto. Os movimentos de andar dos pacotes (parado, andando, correndo) servem para ele também.
+- **Expressão**: as mesmas 9 da barra (feliz, rindo, brava...), por uns segundos.
+- **Ajustes**: a distância ao seguir (1 a 4 m) e falar ou não.
+
+O corpo dele é como o seu: uma cápsula com gravidade, que desliza no chão, nas paredes, nas rampas e nos degraus, os
+pés no chão (IK) e o andar próprio. Não há mapa de caminhos: ele vai reto até o lugar, desvia do que estiver na frente
+(raios em leque, insistindo no mesmo lado até contornar a parede), pula quando trava e, preso de vez, desiste e
+avisa; seguindo você, se ficar preso ou muito longe (35 m), aparece do seu lado. Ninguém atravessa ninguém: você
+não passa por ele, e ele empurra as bolas como você.
+
 ### Óculos de VR (Meta Quest)
 
 O jogo também roda **dentro de um óculos de realidade virtual** (Meta Quest 2, 3, 3S e Pro, e outros com WebXR).
@@ -1258,6 +1286,7 @@ js/pagina-ia.js    a página IA: a IA ligada e conectar uma (o Gemini primeiro: 
 js/ajuda-ia.js     a ajuda da IA no conversor (Gemini ou a IA configurada): ossos e texturas quando o arquivo não diz
 js/colisao.js      o que segura a pessoa no cenário, e as plantas que dobram com o vento e com quem passa
 js/fisica.js       os objetos com física do mapa: cair, rolar, ser empurrado, pegar (E), jogar, e o mesmo para todos na sala
+js/companheiro.js  o companheiro: o bot que anda com você (seguir, ficar, ir, passear, pegar, trazer, jogar, animação, imitar)
 js/texturas.js     a textura certa de cada material: pelo .mat do Unity ou pelo nome da imagem
 js/shaders.js      os shaders do Unity nos avatares: a família (desenho, realista, sem luz), a biblioteca e a tradução para MToon/PBR
 js/avatar.js       conversor de avatares: .unitypackage, .fbx e .glb com esqueleto → personagem .vrm (ossos, pose em T,
@@ -1318,6 +1347,7 @@ python3 tests/testar_navegador.py companhia_conversao  # a página Conversão: m
 python3 tests/testar_navegador.py companhia_avatar_extras  # avatares: ossos à mão, materiais pela cena, shaders (pacote e biblioteca), peles como variações; opacidade do menu
 python3 tests/testar_navegador.py companhia_texturas  # texturas do cenário: tamanho máximo, JPEG/PNG automático e KTX2 (gravar e abrir)
 python3 tests/testar_navegador.py companhia_fisica  # mundo do Unity sem .fbx: malhas/texturas .asset, colisores, plantas, bola, pegar e jogar
+python3 tests/testar_navegador.py companhia_companheiro  # o companheiro: chamar, seguir, ficar, vir, ir, a parede, passear, pegar, trazer, jogar, animação, imitar
 python3 tests/testar_navegador.py companhia_pacote  # pacotes com vários modelos (personagem, roupa, item, cena do Unity) e texturas pelo nome
 python3 tests/testar_navegador.py companhia_loja    # loja (publicar, prévia 3D, usar) e o site publicado sozinho
 python3 tests/testar_navegador.py companhia_contas  # contas: código por e-mail (servidor de e-mail de mentira), perfil
@@ -1360,6 +1390,9 @@ na hora. Se o aparelho tiver o Blender (ou o módulo `bpy`), ele confere também
 - **PC → Meta Quest**: sai um `.vrm` leve, não o pacote do VRChat para Android (esse só o Unity gera); as malhas
   sem pele (presas num osso pelo nó) não são juntadas às outras, e a classificação é uma estimativa parecida com a do
   VRChat (a memória das texturas conta ~1 byte por pixel, como as comprimidas do Quest).
+- **Companheiro**: numa sala, só você vê o seu (ele não vai para os outros); sem mapa de caminhos, num labirinto
+  ou numa casa com várias portas ele pode desistir (aí, chame com *Vir até mim*: preso, ele aparece do seu lado).
+  Não entra no VR como ajudante de mãos (no VR, ele anda e segue igual, mas as ordens ficam na janela do jogo).
 - **Partículas**: ainda não fazem as colisões com as paredes (só com o chão); o vidro (GrabPass) não aparece no VR
   (lá não dá para copiar a tela); os rastros morrem junto com a partícula, mesmo quando o módulo pede para ficarem
   (`dieWithParticles` desligado). Os shaders próprios do pacote não rodam nas partículas: fica a mistura deles (somar, transparente,

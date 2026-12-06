@@ -353,6 +353,7 @@
 
   /** O que mudou no WEBC (os mais novos primeiro). */
   const MUDANCAS = [
+    "Companheiro: escolha um bot (o Y Bot ou uma das suas personagens VRoid) para andar com você no mapa, em Opções › Companheiro (tecla N). Ele segue você, fica, vem, vai até onde você olha, passeia, pega os objetos do mapa e traz (ou joga para você pegar no ar), toca as animações dos seus pacotes, imita as suas ações e faz expressões.",
     "Partículas: rastros (um atrás de cada partícula, ou a fita ligando todas), luzes de verdade que iluminam a personagem e o mapa, o ruído de verdade (o campo que faz borboletas e faíscas dançarem), o giro em volta do centro (o buraco negro) e o vidro que entorta o fundo (calor, distorção). O vidro não aparece no VR.",
     "Efeitos de partículas: os ParticleSystem dos pacotes do Unity e do VRChat (fogo, aura, faíscas, pegadas, confete) presos à personagem, num motor próprio. Importe em Personagem › Efeitos de partículas, escolha onde fica no corpo e ligue no menu de ações (B) › Efeitos; os de gesto saem com o punho (segure Z, ou feche a mão no VR). Numa sala, todos veem, e os mapas convertidos do Unity trazem as partículas deles.",
     "Leitura: nos temas laranja (VLC Web) e rosa (Dreamcore), o texto dos botões principais ficou escuro (mais contraste); em japonês, os títulos quebram a linha entre as palavras.",

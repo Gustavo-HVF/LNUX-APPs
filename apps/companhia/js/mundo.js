@@ -189,6 +189,7 @@
       this.outros = null;       // () → [{p: Vector3 (os pés), raio, altura}]: as pessoas da sala, que não dá para atravessar
       this.olharCabeca = 0;     // em primeira pessoa: quanto a cabeça abaixa (+) ou levanta (−), em radianos (os outros veem)
       this.fisica = C.Fisica ? new C.Fisica(this) : null; // os objetos com física do mapa (js/fisica.js)
+      this.companheiro = C.Companheiro ? new C.Companheiro(this) : null; // o bot que anda com você (js/companheiro.js)
       this.plantas = null;      // as plantas que dobram (js/colisao.js)
       this.temItemNaMao = () => false; // a mochila diz se há um item na mão (aí o E usa o item)
       this.apertouE = 0;
@@ -522,6 +523,7 @@
       this.atualizarAnimacoes(); // as animações do mapa tocam andando ou não
       if (this.particulas && this.particulas.length) { const ctx = this._ctxP || (this._ctxP = { chao: (x, y, z) => this.chaoDasParticulas(x, y, z) }); for (const ef of this.particulas) ef.atualizar(dt, ctx); }
       this.atualizarFisica(dt);
+      if (this.companheiro) { try { this.companheiro.atualizar(dt); } catch (e) { console.error(e); } }
       if (!this.andando || !this.palco.vrm) return;
       const raiz = this.palco.raiz, t = this.teclas, esc = this.altura / 1.5;
       if (this.ragdoll) this.ragdoll.passo(dt);
