@@ -781,6 +781,35 @@ sentada ou deitada. Numa **sala**, os outros veem a ação (vai a pose da anima�
 Não convertidos: os alvos de IK das mãos e dos pés gravados no clip (o resultado é o dos músculos, que na maioria
 das animações já é o mesmo), as animações comprimidas pelo Unity e os `.anim` binários (só os em texto, o padrão).
 
+### Efeitos de partículas (ParticleSystem do Unity)
+
+Fogo, aura, faíscas, pegadas, confete: os efeitos dos pacotes do Unity e do VRChat (`.unitypackage`, ZIP/.7z/.rar
+com eles, ou o `.prefab` com os `.mat` e as imagens) viram efeitos presos à personagem. Importe em
+*Personagem › Efeitos de partículas...* (ou solte o pacote na janela). Cada prefab com partículas vira um efeito;
+ligue ali ou no **menu de ações** (tecla **B**) › **Efeitos**. Numa **sala**, todos veem: vai a descrição do efeito
+(com as texturas pequenas) uma vez, e depois só quais estão ligados.
+
+- **Onde fica no corpo**: pés (no chão), quadril, peito, cabeça, boca, mãos ou pés, com um palpite pelo nome
+  (o lança-chamas na boca, as pegadas "L"/"R" nos pés). Num osso, o meio dos emissores vai para o osso (os prefabs
+  costumam vir montados na raiz do avatar deles).
+- **Punho**: se o pacote liga o efeito com o gesto da mão (as camadas Gesture do Animator: `GestureLeft`/
+  `GestureRight` = 1), ele só solta partículas com a mão fechada: segure **Z**, ou feche a mão no VR.
+- **Os de uma vez só** (nenhum sistema repete, como as pegadas): no VRChat uma animação liga a cada passo; aqui
+  tocam de novo cada vez que o lugar anda um passo.
+- **Mapas**: as cenas do Unity convertidas levam os ParticleSystem no `.glb` (extras `webc.particulas`); o mundo
+  toca as partículas do mapa.
+
+O motor (`js/particulas.js`) é nosso, feito com instâncias do three.js: duração, repetir, atraso, pré-aquecer,
+espaço local ou do mundo, escala (hierarquia, local), vida, velocidade, tamanho (3D), giro, cor, gravidade, máximo;
+emissão por segundo, por distância e rajadas (ciclos, intervalo, chance); formas (esfera, meia esfera, cone, cone
+com volume, caixa, círculo, borda); velocidade, força e limite de velocidade ao longo da vida, cor, tamanho e giro
+ao longo da vida, um ruído simples; colisão com o chão do mapa (ou com os planos do prefab), com quique;
+sub-emissores (nascer, colisão, morte); folha de quadros (texture sheet); desenho virado para a câmera, esticado,
+deitado, em pé e de malha (as malhas prontas do Unity). As curvas e os degradês do Unity (constante, curva, entre
+duas, aleatório) são lidos como no Unity. As misturas vêm do shader: os embutidos pelo número e o `_Mode`, os
+antigos de partícula (`_TintColor`, dobrado), os do pacote pela linha `Blend`, e, se o shader não veio, o
+`_SrcBlend`/`_DstBlend` do material; uma máscara sem alfa (fundo preto) usa a luz como alfa.
+
 ### Cenário e andar
 
 (No jogo: dentro de uma sala o cenário é o da sala; trocar de personagem lá dentro mantém o cenário — antes, voltava o
@@ -1193,6 +1222,8 @@ js/captura.js      captura de movimento: câmera → MediaPipe (num Worker) → 
 js/movimentos.js   pacotes de movimento: .vrma, .fbx, .bvh, .glb, .anim e .unitypackage viram movimentos que servem em qualquer personagem
 js/animacao-unity.js  o conversor das animações Humanoid do Unity/VRChat (músculos → ossos do VRM) e a leitura do menu do VRChat
 js/menu-radial.js  o menu radial de ações (tecla B): as animações convertidas para usar no jogo
+js/particulas.js   as partículas do Unity: o leitor dos ParticleSystem (prefab e cena) e o motor (instâncias do three.js)
+js/efeitos-particulas.js  os efeitos de partículas: importar, guardar, onde fica no corpo, punho, ligar e mandar para a sala
 js/vr.js           o óculos de VR (WebXR, Meta Quest): cabeça 360°, tamanho pela altura, andar e se abaixar de verdade,
                    mãos e dedos (controles ou mãos de verdade, braços pela IK), os botões e o painel de dentro
 js/gltf.js         o carregador de glTF dos mapas (Draco, Meshopt e o material specular/glossiness das exportações antigas)
@@ -1282,6 +1313,7 @@ python3 tests/testar_navegador.py companhia_sketchfab  # Sketchfab de mentira: b
 python3 tests/testar_navegador.py companhia_ik  # IK das pernas: um pé no degrau e o outro no piso, a rampa e a opção de desligar
 python3 tests/testar_navegador.py companhia_vr  # o VR com um óculos de mentira: cabeça, tamanho, mãos e dedos, andar, abaixar, painel, bate-papo, mãos de verdade
 python3 tests/testar_navegador.py companhia_quest  # PC → Meta Quest: medir, juntar malhas, atlas, reduzir triângulos, expressões, VRM 0.x e 1.0
+python3 tests/testar_navegador.py companhia_particulas  # partículas: o leitor, os materiais, importar, o menu, o punho (Z), as pegadas, a sala e o mapa
 ```
 
 O `companhia_sala` abre dois navegadores: um cria a sala com um cenário, o outro entra pelo link, e os dois se
@@ -1316,6 +1348,11 @@ na hora. Se o aparelho tiver o Blender (ou o módulo `bpy`), ele confere também
 - **PC → Meta Quest**: sai um `.vrm` leve, não o pacote do VRChat para Android (esse só o Unity gera); as malhas
   sem pele (presas num osso pelo nó) não são juntadas às outras, e a classificação é uma estimativa parecida com a do
   VRChat (a memória das texturas conta ~1 byte por pixel, como as comprimidas do Quest).
+- **Partículas**: ainda não fazem rastros (Trails), luzes (Lights), o ruído de verdade (é um ruído simples), as
+  colisões com as paredes (só com o chão) e os shaders que entortam o fundo (GrabPass: o sistema vive, mas não
+  aparece). Os shaders próprios do pacote não rodam nas partículas: fica a mistura deles (somar, transparente,
+  multiplicar) com a cor e a textura. A forma de malha (Mesh/Skinned Mesh) vira esfera, e o "punho" vale para o
+  pacote todo (não para cada prefab).
 - **Movimentos `.vmd`** (MikuMikuDance) não abrem; converta para `.vrma`, `.fbx` ou `.bvh`. Dos `.anim` do Unity,
   só os Humanoid em texto (os de objetos, rosto ou parâmetros, os comprimidos e os binários ficam de fora).
 - **Captura de movimento**: é de uma câmera só, então a profundidade (um braço para a frente, as pernas) é

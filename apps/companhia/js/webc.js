@@ -353,6 +353,7 @@
 
   /** O que mudou no WEBC (os mais novos primeiro). */
   const MUDANCAS = [
+    "Efeitos de partículas: os ParticleSystem dos pacotes do Unity e do VRChat (fogo, aura, faíscas, pegadas, confete) presos à personagem, num motor próprio. Importe em Personagem › Efeitos de partículas, escolha onde fica no corpo e ligue no menu de ações (B) › Efeitos; os de gesto saem com o punho (segure Z, ou feche a mão no VR). Numa sala, todos veem, e os mapas convertidos do Unity trazem as partículas deles.",
     "Leitura: nos temas laranja (VLC Web) e rosa (Dreamcore), o texto dos botões principais ficou escuro (mais contraste); em japonês, os títulos quebram a linha entre as palavras.",
     "Teclado: o Tab mostra onde está o foco; os menus do idioma e de você andam com as setas, a paleta de temas também, e o Esc fecha e volta ao botão. As janelas e as Opções do jogo prendem o Tab dentro delas, e o Enter num botão do jogo aperta o botão (antes abria o bate-papo).",
     "No celular, os botões do site ficaram maiores para o dedo (pelo menos 40–44 px), como os do Estúdio de itens, do perfil e da sala.",

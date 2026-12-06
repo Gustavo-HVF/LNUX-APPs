@@ -493,8 +493,34 @@
     }
 
     // ── a cada quadro: entradas → velocidade → colisão ──────────────
+    /** As partículas que vieram no mapa (userData.webc.particulas, de js/unity-cena.js): cada grupo vira um efeito vivo. */
+    async prepararParticulas(objeto, vez) {
+      if (!C.particulas) return;
+      const grupos = [];
+      objeto.traverse((o) => { if (o.userData.webc && o.userData.webc.particulas) grupos.push(o); });
+      for (const o of grupos) {
+        const dados = o.userData.webc.particulas;
+        try {
+          const texturas = C.efeitosParticulas ? await C.efeitosParticulas.texturasProntas(dados.texturas) : new Map();
+          if (this.mapa !== objeto) return; // (outro mapa entrou enquanto as texturas abriam)
+          const ef = new C.particulas.Efeito({ nome: o.name, sistemas: dados.sistemas || [] }, { cena: this.palco.cena, texturas, materiais: dados.materiais || {}, limite: 4000, semente: 777 });
+          o.add(ef.raiz);
+          (this.particulas = this.particulas || []).push(ef);
+        } catch (e) { console.warn("mundo: partículas do mapa não abriram", e); }
+      }
+    }
+    /** O chão embaixo de um ponto, para as partículas que batem (o colisor do mapa), ou null. */
+    chaoDasParticulas(x, y, z) {
+      const T = window.THREE;
+      if (!this.colisor) return this.mapa ? null : 0;
+      this._raioP = this._raioP || new T.Ray(new T.Vector3(), new T.Vector3(0, -1, 0));
+      this._raioP.origin.set(x, y + 0.4, z);
+      const toque = this.colisor.geometry.boundsTree.raycastFirst(this._raioP, T.DoubleSide);
+      return toque ? toque.point.y : null;
+    }
     atualizar(dt) {
       this.atualizarAnimacoes(); // as animações do mapa tocam andando ou não
+      if (this.particulas && this.particulas.length) { const ctx = this._ctxP || (this._ctxP = { chao: (x, y, z) => this.chaoDasParticulas(x, y, z) }); for (const ef of this.particulas) ef.atualizar(dt, ctx); }
       this.atualizarFisica(dt);
       if (!this.andando || !this.palco.vrm) return;
       const raiz = this.palco.raiz, t = this.teclas, esc = this.altura / 1.5;
@@ -881,6 +907,7 @@
       const maior = Math.max(bruto.x, bruto.y, bruto.z) || 1;
       if (!this.info.ajuste.escala) this.info.ajuste.escala = webc ? 1 : maior > 2000 ? 0.01 : maior < 1 ? +(8 / maior).toPrecision(2) : 1; // a cena do Unity já vem em metros
       this.palco.cena.add(objeto);
+      this.prepararParticulas(objeto, vez); // as partículas da cena do Unity (js/particulas.js), nos extras do .glb
       if (this.luzes) this.luzes.preparar(objeto); // as luzes do arquivo saem da cena (quem acende é js/luzes.js) e as outras são achadas
       this.luzDoAmbiente();
       this.aplicarAjuste();
@@ -979,6 +1006,7 @@
       if (this.mixer) { this.mixer.stopAllAction(); this.mixer.uncacheRoot(this.mapa); this.mixer = null; }
       this.animacoes = [];
       if (this.luzes) this.luzes.limpar();
+      if (this.particulas) { for (const ef of this.particulas) ef.descartar(); this.particulas = []; }
       this.palco.cena.remove(this.mapa);
       soltarModelo(this.mapa);
       if (this.colisor) { this.colisor.geometry.dispose(); this.colisor = null; }

@@ -204,6 +204,7 @@ LOJA_TIPOS = {  # tipo → (subpasta, extensões aceitas)
     "item": ("itens", (".glb",)),  # do Estúdio de itens (o .glb leva a ficha do item em extras)
 }
 ITEM_MAXIMO = 25 * 1024 * 1024  # o item que cada pessoa leva na mão, numa sala
+EFEITOS_MAXIMO = 8 * 1024 * 1024  # os efeitos de partículas de cada pessoa numa sala (JSON com as texturas pequenas)
 LOJA_MINIATURA = 3 * 1024 * 1024
 LOJA_TRAVA = threading.Lock()
 LOJA_TAGS = 12          # quantos # cada item pode ter
@@ -603,6 +604,7 @@ class Sala:
             (self.pasta / f"avatar-{pid}.vrm").unlink(missing_ok=True)
             (self.pasta / f"item-{pid}.glb").unlink(missing_ok=True)
             (self.pasta / f"aparencia-{pid}.json").unlink(missing_ok=True)
+            (self.pasta / f"efeitos-{pid}.json").unlink(missing_ok=True)
             for f in self.pasta.glob(f"textura-{pid}-*"):
                 f.unlink(missing_ok=True)
 
@@ -2293,6 +2295,25 @@ class Manipulador(BaseHTTPRequestHandler):
             (sala.pasta / f"aparencia-{p['id']}.json").write_text(json.dumps(ap, ensure_ascii=False), "utf-8")
             j["aparencia"] += 1
             return self.responder_json({"aparencia": j["aparencia"]}, 201)
+        # os efeitos de partículas de cada um (a descrição, com as texturas pequenas): os outros baixam uma vez por versão
+        if acao == "efeitos" and m == "PUT":
+            j = pessoa(p)
+            dados = self.ler_corpo(EFEITOS_MAXIMO)
+            try:
+                ef = json.loads(dados or b"{}")
+            except ValueError:
+                raise ErroPonte(400, "Os efeitos não são um JSON válido.")
+            if not isinstance(ef, dict) or not isinstance(ef.get("efeitos", []), list):
+                raise ErroPonte(400, "Esperava um objeto JSON com a lista de efeitos.")
+            cabe_no_disco(sala.pasta, len(dados))
+            (sala.pasta / f"efeitos-{p['id']}.json").write_bytes(dados)
+            j["efeitos"] = j.get("efeitos", 0) + 1
+            return self.responder_json({"efeitos": j["efeitos"]}, 201)
+        if acao == "efeitos" and m in ("GET", "HEAD") and len(partes) == 3:
+            arquivo = sala.pasta / f"efeitos-{partes[2]}.json"
+            if partes[2] not in sala.pessoas or not arquivo.is_file():
+                raise ErroPonte(404, "Essa pessoa não mandou efeitos.")
+            return self.enviar_arquivo(arquivo, "application/json; charset=utf-8")
         if acao == "aparencia" and m in ("GET", "HEAD") and len(partes) == 3:
             arquivo = sala.pasta / f"aparencia-{partes[2]}.json"
             if partes[2] not in sala.pessoas or not arquivo.is_file():
@@ -2436,7 +2457,7 @@ class Manipulador(BaseHTTPRequestHandler):
             except (TypeError, ValueError):
                 desde = 0
             return self.responder_json({
-                "pessoas": [{"id": i, "nome": x["nome"], "avatar": x["avatar"], "aparencia": x.get("aparencia", 0), "conta": x.get("conta"), "estado": x["estado"], "item": x.get("item", 0),
+                "pessoas": [{"id": i, "nome": x["nome"], "avatar": x["avatar"], "aparencia": x.get("aparencia", 0), "conta": x.get("conta"), "estado": x["estado"], "item": x.get("item", 0), "efeitos": x.get("efeitos", 0),
                              "video": (x.get("video") or {}).get("n", 0), "titulos": x.get("titulos", [])}
                             for i, x in sala.pessoas.items()],
                 "mensagens": [msg for msg in sala.mensagens if msg["n"] > desde and (not msg.get("para") or eu_id in (msg["de"], msg["para"]))][-50:],

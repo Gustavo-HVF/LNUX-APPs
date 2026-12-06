@@ -35,6 +35,7 @@
     dancar: s(cabeca(16, 5) + linha("M16 9l-1 9-5 9M15 18l6 3 1 7M16 11l-7-3M16 11l6-5") + linha("M24 14l3-1v6", 1.6)),
     acenar: s(cabeca(16, 6) + linha("M16 11v9l-4 8M16 20l4 8M16 13l-5 4M16 13l5-6") + linha("M24 4a5 5 0 0 1 3 3M25 1.5a8 8 0 0 1 4.5 4.5", 1.6)),
     pose: s(cabeca(16, 6) + linha("M16 11v9l-4 8M16 20l4 8M7 13h18")),
+    efeito: s(linha("M16 3v6M16 23v6M3 16h6M23 16h6M7 7l4 4M21 21l4 4M25 7l-4 4M11 21l-4 4", 2.2) + `<circle cx="16" cy="16" r="3.4" fill="currentColor"/>`),
     pasta: s(cheio("M3 8a2 2 0 0 1 2-2h7l3 3h12a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z")),
     mais: s(linha("M9 11l7 7 7-7M9 17l7 7 7-7", 2.6)),
     voltar: s(linha("M19 7l-9 9 9 9", 3)),
@@ -63,11 +64,16 @@
     for (const m of lista) { const g = m.pacote || t("Avulsos"); if (!grupos.has(g)) grupos.set(g, []); grupos.get(g).push(m); }
     const ordenar = (l) => l.slice().sort((a, b) => ((a.menu ? a.menu.ordem : 1e6) - (b.menu ? b.menu.ordem : 1e6)) || (a.criado - b.criado));
     const itemDe = (m) => ({ tipo: "anim", id: m.id, rotulo: m.nome, imagem: m.menu && m.menu.icone, icone: iconePeloNome(m.arquivo || m.nome), repetir: m.repetir !== false });
-    if (grupos.size <= 1) return { titulo: [...grupos.keys()][0] || t("Ações"), itens: ordenar(lista).map(itemDe) };
+    // os efeitos de partículas (js/efeitos-particulas.js): uma pasta própria, cada um liga e desliga
+    const efeitos = C.efeitosParticulas ? await C.efeitosParticulas.lista() : [];
+    const pastaEfeitos = efeitos.length ? [{ tipo: "pasta", rotulo: t("Efeitos"), icone: "efeito",
+      abrir: () => ({ titulo: t("Efeitos"), itens: efeitos.map((ef) => ({ tipo: "efeito", id: ef.id, rotulo: ef.nome, icone: "efeito" })) }) }] : [];
+    if (grupos.size <= 1 && !pastaEfeitos.length) return { titulo: [...grupos.keys()][0] || t("Ações"), itens: ordenar(lista).map(itemDe) };
+    if (grupos.size <= 1) return { titulo: t("Ações"), itens: [...pastaEfeitos, ...ordenar(lista).map(itemDe)] };
     return {
       titulo: t("Ações"),
-      itens: [...grupos].map(([g, l]) => ({ tipo: "pasta", rotulo: g, icone: "pasta", imagem: ((l.find((m) => m.menu && m.menu.icone) || {}).menu || {}).icone || null,
-        abrir: () => ({ titulo: g, itens: ordenar(l).map(itemDe) }) })),
+      itens: [...pastaEfeitos, ...[...grupos].map(([g, l]) => ({ tipo: "pasta", rotulo: g, icone: "pasta", imagem: ((l.find((m) => m.menu && m.menu.icone) || {}).menu || {}).icone || null,
+        abrir: () => ({ titulo: g, itens: ordenar(l).map(itemDe) }) }))],
     };
   }
 
@@ -102,6 +108,12 @@
     if (item.tipo === "pasta") { aberto.pilha.push({ ...item.abrir(), pagina: 0 }); aberto.focado = 0; desenhar(); return; }
     const p = aberto.ctx.palco();
     if (!p || !p.tocarMovimento) { LNUX.aviso("As ações são para personagens VRoid (.vrm).", "alerta"); return; }
+    if (item.tipo === "efeito") {
+      try { if (p.efeitos) await p.efeitos.alternar(item.id); } catch (e) { LNUX.erro(e); }
+      if (aberto && aberto.ctx.aoMudar) aberto.ctx.aoMudar(item);
+      if (aberto) desenhar();
+      return;
+    }
     if (item.tipo === "parar" || tocando() === item.id) { p.pararMovimento(0.35); desenhar(); if (aberto.ctx.aoMudar) aberto.ctx.aoMudar(null); return; }
     try {
       const clip = await C.movimentos.clip(item.id);
@@ -131,10 +143,11 @@
     const fundo = document.createElementNS(ns, "circle");
     fundo.setAttribute("r", R_FORA + 3); fundo.setAttribute("class", "radial-borda");
     svg.append(fundo);
+    const efeitoLigado = (it) => it.tipo === "efeito" && (() => { const p = aberto.ctx.palco(); return !!(p && p.efeitos && p.efeitos.ligado(it.id)); })();
     const caminhos = itens.map((it, i) => {
       const c = document.createElementNS(ns, "path");
       c.setAttribute("d", n === 1 ? `M0 ${-R_FORA}A${R_FORA} ${R_FORA} 0 1 1 0 ${R_FORA}A${R_FORA} ${R_FORA} 0 1 1 0 ${-R_FORA}ZM0 ${-R_DENTRO}A${R_DENTRO} ${R_DENTRO} 0 1 0 0 ${R_DENTRO}A${R_DENTRO} ${R_DENTRO} 0 1 0 0 ${-R_DENTRO}Z` : setor(i * passo - passo / 2, i * passo + passo / 2));
-      c.setAttribute("class", "radial-setor" + (it.id && it.id === atual ? " tocando" : ""));
+      c.setAttribute("class", "radial-setor" + ((it.id && it.id === atual) || efeitoLigado(it) ? " tocando" : ""));
       c.dataset.i = i;
       svg.append(c);
       return c;
@@ -147,9 +160,9 @@
     const botoes = itens.map((it, i) => {
       const a = i * passo, x = raio * Math.sin(a), y = -raio * Math.cos(a);
       const desenho = it.imagem ? el("img", { class: "radial-imagem", src: it.imagem, alt: "" }) : el("span", { class: "radial-icone", html: ICONES[it.icone] || ICONES.pose });
-      const b = el("button", { type: "button", class: "radial-item" + (it.id && it.id === atual ? " tocando" : "") + (it.tipo !== "anim" ? " navegar" : ""), "data-i": i,
+      const b = el("button", { type: "button", class: "radial-item" + ((it.id && it.id === atual) || efeitoLigado(it) ? " tocando" : "") + (it.tipo !== "anim" ? " navegar" : ""), "data-i": i,
         style: { left: `calc(50% + ${(x / (R_FORA + 6) * 50).toFixed(3)}%)`, top: `calc(50% + ${(y / (R_FORA + 6) * 50).toFixed(3)}%)` },
-        title: it.rotulo + (i < 9 ? ` (${i + 1})` : ""), "aria-label": it.rotulo, "aria-pressed": it.tipo === "anim" ? String(it.id === atual) : null,
+        title: it.rotulo + (i < 9 ? ` (${i + 1})` : ""), "aria-label": it.rotulo, "aria-pressed": it.tipo === "anim" ? String(it.id === atual) : it.tipo === "efeito" ? String(efeitoLigado(it)) : null,
         onclick: () => escolher(it), onpointerenter: () => marcar(i), onfocus: () => marcar(i) },
       desenho, el("span", { class: "radial-rotulo" }, it.rotulo));
       return b;
@@ -158,7 +171,7 @@
     const meio = el("button", { type: "button", class: "radial-centro", title: aberto.pilha.length > 1 ? t("Voltar") : t("Fechar (B)"), "aria-label": aberto.pilha.length > 1 ? t("Voltar") : t("Fechar o menu de ações"),
       onclick: () => (aberto.pilha.length > 1 ? escolher({ tipo: "voltar" }) : fechar()) },
     el("span", { class: "radial-titulo" }, nivel.titulo), el("span", { class: "radial-centro-icone", html: aberto.pilha.length > 1 ? ICONES.voltar : ICONES.fechar }));
-    const vazio = !itens.some((it) => it.tipo === "anim" || it.tipo === "pasta");
+    const vazio = !itens.some((it) => it.tipo === "anim" || it.tipo === "pasta" || it.tipo === "efeito");
     aberto.caixa.replaceChildren(svg, ...botoes, meio);
     aberto.dica.textContent = vazio ? t("Nenhuma animação ainda: importe as do VRChat (.unitypackage ou .anim) em Movimento › Pacotes de movimento.") : t("B ou Esc fecha · 1 a 9 escolhem · andar tira a ação");
     marcar(aberto.focado);
