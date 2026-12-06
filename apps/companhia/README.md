@@ -195,6 +195,10 @@ Com a personagem, a tela é só o jogo (`js/jogo.js`):
   fica em `js/textos.js` (cada texto em português → inglês e japonês); `js/idiomas.js` traduz sozinho o que aparece
   na tela (textos, `placeholder`, `title`, `aria-label`) e deixa como está o que as pessoas escrevem (nomes, bios,
   mensagens). Os e-mails do código também saem no idioma da pessoa.
+- **Teclado e toque**: o **Tab** mostra sempre onde está o foco (um anel da cor de destaque); os menus do alto (idioma
+  e você) andam com as **setas**, a paleta de temas também, e o **Esc** fecha e volta ao botão. As janelas e as Opções
+  do jogo prendem o Tab dentro delas; no jogo, o **Enter** num botão com o foco aperta o botão (sem foco, abre o
+  bate-papo). No celular (tela de toque), os botões ficam com pelo menos 40–44 px para o dedo.
 - **Endereços**: `#modo=jogar` (sem a tela de entrar, para quem já tem o nome ou a conta), `#pagina=loja|sala|perfil|novidades` (abre direto na página),
   `#sala=código` (o link de uma sala) e `#modo=conversa` (o chat bot).
 
@@ -503,8 +507,8 @@ VTube Studio). Quando o nome parece roupa (clothe, outfit, hat...), elas também
 
 Todo avatar ou mapa de outro programa passa por **um lugar só**: a página **Conversão** (o quadrado *Conversão* no
 início do site; no modo conversa, *Personagem › Conversão*, que abre a mesma página numa janela). Ela tem a **prévia
-3D** (à esquerda: arraste para girar, a rodinha aproxima) e, à direita, **converter avatar**, **converter mapa**
-e **converter roupa** (mais abaixo). Cada um abre um painel (o X volta) com:
+3D** (à esquerda: arraste para girar, a rodinha aproxima) e, à direita, numa grade 2 × 2, **converter avatar**,
+**converter mapa**, **converter roupa** e **PC → Meta Quest** (mais abaixo). Cada um abre um painel (o X volta) com:
 
 - o **arquivo** (escolher, ou soltar na página);
 - a **resolução das texturas** (512, 1024, 2048 ou 4096 px) e o **formato** (automático — JPG nas fotos, PNG onde há
