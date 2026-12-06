@@ -179,10 +179,27 @@
     }
 
     // ── o ☰ e a janela Opções ──
-    const fecharOpcoes = () => { if (opcoes) { opcoes.remove(); opcoes = null; document.removeEventListener("keydown", teclaOpcoes, true); } };
+    let antesDasOpcoes = null; // quem tinha o foco antes de abrir (o ☰): volta para ele ao fechar
+    const fecharOpcoes = () => {
+      if (!opcoes) return;
+      opcoes.remove(); opcoes = null; document.removeEventListener("keydown", teclaOpcoes, true);
+      if (antesDasOpcoes && antesDasOpcoes.isConnected && antesDasOpcoes.focus) antesDasOpcoes.focus({ preventScroll: true });
+      antesDasOpcoes = null;
+    };
     let ultimaSecao = "personagem";
     function teclaOpcoes(e) {
-      if (e.key !== "Escape" || document.querySelector(".lnux-fundo-modal, .galeria-temas")) return;
+      if (document.querySelector(".lnux-fundo-modal, .galeria-temas")) return;
+      // Tab e Shift+Tab ficam dentro da janela Opções
+      if (e.key === "Tab" && opcoes) {
+        const focaveis = [...opcoes.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')].filter((x) => !x.disabled && x.offsetParent !== null);
+        if (!focaveis.length) return;
+        const primeiro = focaveis[0], ultimo = focaveis[focaveis.length - 1];
+        if (!opcoes.contains(document.activeElement)) { e.preventDefault(); primeiro.focus(); }
+        else if (e.shiftKey && document.activeElement === primeiro) { e.preventDefault(); ultimo.focus(); }
+        else if (!e.shiftKey && document.activeElement === ultimo) { e.preventDefault(); primeiro.focus(); }
+        return;
+      }
+      if (e.key !== "Escape") return;
       e.preventDefault(); e.stopPropagation();
       // no celular, dentro de uma categoria, o Esc volta aos quadrados; senão, fecha
       if (opcoes && opcoes.dataset.secao && celular()) abrirOpcoes("", { grade: true }); else fecharOpcoes();
@@ -194,6 +211,7 @@
     function abrirOpcoes(secao = "", { grade = false } = {}) {
       const novo = !opcoes;
       if (novo) {
+        antesDasOpcoes = document.activeElement && document.activeElement !== document.body ? document.activeElement : null;
         opcoes = el("div", { class: "jogo-opcoes-fundo", onclick: (e) => { if (e.target === opcoes) fecharOpcoes(); } });
         document.body.append(opcoes);
         document.addEventListener("keydown", teclaOpcoes, true);
@@ -421,7 +439,9 @@
       }
       const n = /^(Digit|Numpad)([1-9])$/.exec(e.code);
       if (n && !e.shiftKey) { e.preventDefault(); expressar(EXPRESSOES[+n[2] - 1].id); return; }
-      if (e.key === "Enter" && raiz.dataset.chat !== "aberto") { e.preventDefault(); alternarChat(true); }
+      // o Enter num botão com o foco (Tab) aperta o botão, não abre o bate-papo
+      const noBotao = !!(e.target && e.target.closest && e.target.closest("button, a[href], summary, [role=button], [role=menuitem], [role=switch], [role=option]"));
+      if (e.key === "Enter" && !noBotao && raiz.dataset.chat !== "aberto") { e.preventDefault(); alternarChat(true); }
       if (e.code === "KeyB" && !e.repeat && ctx.acoes) { e.preventDefault(); ctx.acoes(); }
     });
     document.getElementById("texto").addEventListener("keydown", (e) => { if (e.key === "Escape" && raiz.dataset.modo === "jogar") alternarChat(false); });

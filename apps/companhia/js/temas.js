@@ -107,7 +107,7 @@
   /** A galeria de temas (abre embaixo do botão que pediu). */
   C.escolherTema = function (botao) {
     const velho = document.querySelector(".galeria-temas");
-    if (velho) { velho.remove(); return; }
+    if (velho) { if (velho.fechar) velho.fechar(); else velho.remove(); return; }
     const atual = lerTema();
     const lista = el("div", { class: "galeria-temas", role: "listbox", "aria-label": C.t("Temas") },
       el("div", { class: "galeria-titulo" }, C.iconePaleta(18), el("b", {}, C.t("Temas")), el("span", { class: "fraco pequeno" }, C.t("os mesmos do VLC-Web"))),
@@ -119,9 +119,22 @@
     const r = botao.getBoundingClientRect();
     lista.style.top = Math.round(r.bottom + 8) + "px";
     lista.style.right = Math.max(8, Math.round(innerWidth - r.right)) + "px";
+    botao.setAttribute("aria-haspopup", "listbox");
+    botao.setAttribute("aria-expanded", "true");
     const fora = (e) => { if (!lista.contains(e.target) && !botao.contains(e.target)) fechar(); };
-    const tecla = (e) => { if (e.key === "Escape") fechar(); };
-    function fechar() { lista.remove(); document.removeEventListener("pointerdown", fora, true); document.removeEventListener("keydown", tecla); }
+    // Esc fecha e devolve o foco à paleta; as setas andam pela grade (← → um tema, ↑ ↓ uma linha), Home e End
+    const tecla = (e) => {
+      if (e.key === "Escape") { e.preventDefault(); fechar(); botao.focus(); return; }
+      const opcoes = [...lista.querySelectorAll(".tema-opcao")], i = opcoes.indexOf(document.activeElement);
+      if (i < 0) return;
+      const topo = opcoes[0].offsetTop, porLinha = Math.max(1, opcoes.filter((o) => o.offsetTop === topo).length);
+      const ir = { ArrowRight: i + 1, ArrowLeft: i - 1, ArrowDown: i + porLinha, ArrowUp: i - porLinha, Home: 0, End: opcoes.length - 1 }[e.key];
+      if (ir === undefined) return;
+      e.preventDefault();
+      opcoes[Math.min(opcoes.length - 1, Math.max(0, ir))].focus();
+    };
+    lista.fechar = fechar;
+    function fechar() { lista.remove(); botao.setAttribute("aria-expanded", "false"); document.removeEventListener("pointerdown", fora, true); document.removeEventListener("keydown", tecla); }
     setTimeout(() => { document.addEventListener("pointerdown", fora, true); document.addEventListener("keydown", tecla); }, 0);
     const ativo = lista.querySelector(".ativo");
     if (ativo) ativo.focus();

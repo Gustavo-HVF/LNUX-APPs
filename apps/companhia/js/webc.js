@@ -149,17 +149,29 @@
   /** Um menu pequeno embaixo de um botão: itens = [{rotulo, acao, marcado, perigo}] ou "-". */
   function menuPequeno(botao, itens, classe = "") {
     const velho = document.querySelector(".webc-menu");
-    if (velho) { const era = velho.dono === botao; velho.remove(); if (era) return; }
+    if (velho) { const era = velho.dono === botao; if (velho.fechar) velho.fechar(); else velho.remove(); if (era) return; }
     const m = el("div", { class: "webc-menu " + classe, role: "menu" }, itens.filter(Boolean).map((i) => i === "-" ? el("hr") :
       el("button", { type: "button", role: "menuitem", class: (i.marcado ? "marcado " : "") + (i.perigo ? "perigo" : ""), "data-acao": i.id || "", onclick: () => { fechar(); i.acao(); } }, i.rotulo)));
     m.dono = botao;
     document.body.append(m);
+    botao.setAttribute("aria-haspopup", "menu");
+    botao.setAttribute("aria-expanded", "true");
     const r = botao.getBoundingClientRect();
     m.style.top = Math.round(r.bottom + 6) + "px";
     m.style.right = Math.max(8, Math.round(innerWidth - r.right)) + "px";
     const fora = (e) => { if (!m.contains(e.target) && !botao.contains(e.target)) fechar(); };
-    const tecla = (e) => { if (e.key === "Escape") fechar(); };
-    function fechar() { m.remove(); document.removeEventListener("pointerdown", fora, true); document.removeEventListener("keydown", tecla); }
+    // Esc fecha e devolve o foco ao botão; as setas, Home e End andam pelos itens; Tab sai do menu (e fecha)
+    const tecla = (e) => {
+      if (e.key === "Escape") { e.preventDefault(); fechar(); botao.focus(); return; }
+      if (e.key === "Tab") { fechar(); return; }
+      const itens = [...m.querySelectorAll("button")], i = itens.indexOf(document.activeElement);
+      const ir = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: itens.length - 1 }[e.key];
+      if (ir === undefined || !itens.length) return;
+      e.preventDefault();
+      itens[(ir + itens.length) % itens.length].focus();
+    };
+    m.fechar = fechar;
+    function fechar() { m.remove(); botao.setAttribute("aria-expanded", "false"); document.removeEventListener("pointerdown", fora, true); document.removeEventListener("keydown", tecla); }
     setTimeout(() => { document.addEventListener("pointerdown", fora, true); document.addEventListener("keydown", tecla); }, 0);
     const primeiro = m.querySelector("button");
     if (primeiro) primeiro.focus();
@@ -336,6 +348,7 @@
 
   /** O que mudou no WEBC (os mais novos primeiro). */
   const MUDANCAS = [
+    "Teclado: o Tab mostra onde está o foco; os menus do idioma e de você andam com as setas, a paleta de temas também, e o Esc fecha e volta ao botão. As janelas e as Opções do jogo prendem o Tab dentro delas, e o Enter num botão do jogo aperta o botão (antes abria o bate-papo).",
     "No celular, os botões do site ficaram maiores para o dedo (pelo menos 40–44 px), como os do Estúdio de itens, do perfil e da sala.",
     "Conversão: as quatro escolhas (avatar, mapa, roupa e PC → Meta Quest) ficam numa grade 2 × 2 e cabem inteiras na tela, também no celular.",
     "PC → Meta Quest: na página Conversão, o novo botão deixa a sua personagem .vrm leve para o óculos, no padrão da classificação do VRChat para Quest. Escolha o nível (Excelente, Bom, Médio ou Ruim) e o tamanho das texturas: os triângulos são reduzidos sem estragar a forma, o rosto e as juntas, as malhas presas nos ossos viram uma, as texturas viram um atlas só e o balanço pode sair. Uma tabela mostra antes → depois; baixe o .vrm, salve como versão da personagem ou carregue o avatar. O resultado de \"converter avatar\" também tem \"Otimizar para Meta Quest\".",
