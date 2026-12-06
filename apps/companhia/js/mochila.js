@@ -130,12 +130,13 @@
     /** A cada quadro: o item anda, a mira acompanha a câmera e o braço aponta depois de atirar. */
     function quadro(dt) {
       const p = ctx.palco();
-      if (!naMao || !p) { elMira.hidden = true; return; }
+      if (!naMao || !p) { if (!elMira.hidden) elMira.hidden = true; return; } // (mexer no atributo sem mudar refaz o estilo da página)
       if (p.vrm && naMao.vivo.base && !estaNoCorpo(naMao.vivo.base, p.vrm.scene)) encaixar(); // trocou de personagem (ou de roupa)
       if (segurando && naMao.vivo.temLancador) { mira = pontoDaMira(); naMao.vivo.mira = mira; }
       naMao.vivo.atualizar(dt);
       p.mirarItem = Math.max(0, Math.min(1, (mirarAte - performance.now()) / 300));
-      elMira.hidden = !(naMao.vivo.temLancador && visivel && ctx.jogando() && p.mundo && p.mundo.andando);
+      const esconder = !(naMao.vivo.temLancador && visivel && ctx.jogando() && p.mundo && p.mundo.andando);
+      if (elMira.hidden !== esconder) elMira.hidden = esconder;
     }
     const estaNoCorpo = (o, cena) => { for (let x = o; x; x = x.parent) if (x === cena) return true; return false; };
 

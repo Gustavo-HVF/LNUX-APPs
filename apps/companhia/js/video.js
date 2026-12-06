@@ -491,7 +491,7 @@
           t.definirVolume(100 * geral * limitar(1 - Math.max(0, d - 3 * esc - t.largura) / (22 * esc), 0, 1));
         }
       }
-      this.camada.desenhar(cam, this.telas.values());
+      if (this.telas.size) this.camada.desenhar(cam, this.telas.values()); // sem telas, nada a pôr no lugar (nem o estilo a refazer)
     }
 
     // ── a tela de abrir e a barra de controles ──
