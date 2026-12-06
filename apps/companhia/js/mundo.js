@@ -391,8 +391,11 @@
       const alvoEditavel = (e) => { const t = e.target; return t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)); };
       const TECLAS = { KeyW: "frente", ArrowUp: "frente", KeyS: "tras", ArrowDown: "tras", KeyA: "esquerda", ArrowLeft: "esquerda", KeyD: "direita", ArrowRight: "direita",
         ShiftLeft: "correr", ShiftRight: "correr", Space: "pular", KeyC: "descer" };
+      // (com o site do WEBC por cima do jogo, ou a janela Opções aberta, as teclas são deles: antes o W andava com a
+      // personagem na sala por trás da loja e o Espaço não rolava a página nem apertava os botões)
+      const coberto = () => !!document.querySelector(".lnux-fundo-modal, .jogo-opcoes-fundo") || document.documentElement.dataset.webc === "site";
       window.addEventListener("keydown", (e) => {
-        if (!this.andando || alvoEditavel(e) || e.ctrlKey || e.metaKey || e.altKey || document.querySelector(".lnux-fundo-modal")) return;
+        if (!this.andando || alvoEditavel(e) || e.ctrlKey || e.metaKey || e.altKey || coberto()) return;
         if (e.code === "KeyV") { e.preventDefault(); if (!e.repeat && !this.alternarVoo() && !this.podeVoar()) this.palco.emit("voo-negado"); return; }
         if (e.code === "KeyF") { e.preventDefault(); if (!e.repeat) this.trocarCamera(); return; }
         if (e.code === "KeyQ") { e.preventDefault(); if (!e.repeat) { if (this.cfg.camera !== "ombro") this.trocarCamera("ombro"); else this.trocarOmbro(); } return; }
