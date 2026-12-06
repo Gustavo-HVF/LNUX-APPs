@@ -1299,9 +1299,6 @@ html[data-webc="site"] .mira-item { display: none; }
 .conversao-avisos p { margin: 2px 0; }
 .conversao-acoes { display: flex; flex-wrap: wrap; gap: 8px; }
 .conversao.soltando .conversao-previa { box-shadow: inset 0 0 0 4px #fff; }
-/* quatro escolhas: um pouco mais baixas, para caberem juntas */
-.conversao-lado:has(> .conversao-escolha:nth-child(4)) { gap: 16px; }
-.conversao-lado:has(> .conversao-escolha:nth-child(4)) .conversao-escolha { min-height: clamp(120px, 19vh, 230px); }
 /* PC → Meta Quest (js/quest.js) */
 .quest-explica { margin: 0; font-size: .9rem; opacity: .8; }
 .quest-medidas:empty { display: none; }
@@ -1509,6 +1506,14 @@ button.selo-ia.ligada::before { content: ""; display: inline-block; width: 7px; 
 .conversao-lado > .conversao-escolha .conversao-icone { inset: 16% 0 26%; }
 .conversao-lado > .conversao-escolha > span:last-child { align-self: end; margin-bottom: 14px; }
 .conversao-lado > .conversao-escolha { place-items: end center; }
+/* quatro escolhas (avatar, mapa, roupa, PC → Meta Quest): uma grade 2 × 2, para caberem todas na tela (1280 × 900) e no celular */
+.conversao-lado:has(> .conversao-escolha:nth-child(4)) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-content: stretch; }
+.conversao-lado:has(> .conversao-escolha:nth-child(4)) > .conversao-escolha { min-height: clamp(150px, 26vh, 260px); border-radius: 36px; padding: 0 12px; font-size: clamp(1rem, 1.35vw, 1.3rem); text-align: center; }
+.conversao-lado:has(> .conversao-escolha:nth-child(4)) > .conversao-escolha .conversao-icone { inset: 14% 0 34%; }
+@media (max-width: 860px) {
+  .conversao-lado:has(> .conversao-escolha:nth-child(4)) { gap: 12px; }
+  .conversao-lado:has(> .conversao-escolha:nth-child(4)) > .conversao-escolha { min-height: 150px; border-radius: 30px; }
+}
 .roupa-deslizante input[type="range"] { width: 100%; accent-color: var(--destaque, #3f4ff5); }
 .roupa-valor { font-weight: 400; opacity: .7; }
 .conversao-resultado[data-refazendo] #roupa-baixar, .conversao-resultado[data-refazendo] #roupa-vestir { opacity: .5; pointer-events: none; }
