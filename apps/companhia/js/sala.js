@@ -39,7 +39,7 @@
    * sala para sempre); sinal: o AbortSignal da vez na sala (sair cancela o que ainda estava a caminho). Quem desistiu
    * recebe um erro com .cancelado (e .saiu, se foi porque a pessoa saiu da sala).
    */
-  async function pedir(metodo, rota, { json, corpo, como = "json", chave, base = "/api/sala", tempo = 0, sinal = null } = {}) {
+  async function pedir(metodo, rota, { json, corpo, como = "json", chave, base = "/api/sala", tempo = 0, sinal = null, keepalive = false } = {}) {
     const cabecalhos = {};
     if (json !== undefined) cabecalhos["Content-Type"] = "application/json";
     if (chave) cabecalhos["X-Sala-Chave"] = chave;
@@ -53,7 +53,7 @@
       { cancelado: true, saiu: !!(sinal && sinal.aborted) });
     try {
       let r;
-      try { r = await fetch(base + (rota ? "/" + rota : ""), { method: metodo, headers: cabecalhos, body: json !== undefined ? JSON.stringify(json) : corpo, signal: controle.signal }); }
+      try { r = await fetch(base + (rota ? "/" + rota : ""), { method: metodo, headers: cabecalhos, body: json !== undefined ? JSON.stringify(json) : corpo, signal: controle.signal, keepalive }); }
       catch (e) {
         if (controle.signal.aborted) throw cancelado();
         throw new Error("O servidor da sala não respondeu. O link ainda vale? (quem criou a sala precisa estar com ela aberta)");
@@ -880,7 +880,9 @@
       this.receberPrivado({}); // os chats privados fecham
       for (const r of this.remotos.values()) r.descartar();
       this.remotos.clear();
-      if (codigo && eu && !caiu) pedir("POST", `${codigo}/sair`, { json: { id: eu.id, segredo: eu.segredo } }).catch(() => {});
+      // keepalive: o aviso de saída chega mesmo quando a pessoa fecha a aba (antes o navegador cancelava o pedido e os
+      // outros viam a personagem parada na sala até o servidor desistir dela)
+      if (codigo && eu && !caiu) pedir("POST", `${codigo}/sair`, { json: { id: eu.id, segredo: eu.segredo }, keepalive: true }).catch(() => {});
       this.aoMudar();
     }
     /** Fecha a sala para todos (só quem criou). */
