@@ -336,6 +336,7 @@
 
   /** O que mudou no WEBC (os mais novos primeiro). */
   const MUDANCAS = [
+    "No celular, os botões do site ficaram maiores para o dedo (pelo menos 40–44 px), como os do Estúdio de itens, do perfil e da sala.",
     "Conversão: as quatro escolhas (avatar, mapa, roupa e PC → Meta Quest) ficam numa grade 2 × 2 e cabem inteiras na tela, também no celular.",
     "PC → Meta Quest: na página Conversão, o novo botão deixa a sua personagem .vrm leve para o óculos, no padrão da classificação do VRChat para Quest. Escolha o nível (Excelente, Bom, Médio ou Ruim) e o tamanho das texturas: os triângulos são reduzidos sem estragar a forma, o rosto e as juntas, as malhas presas nos ossos viram uma, as texturas viram um atlas só e o balanço pode sair. Uma tabela mostra antes → depois; baixe o .vrm, salve como versão da personagem ou carregue o avatar. O resultado de \"converter avatar\" também tem \"Otimizar para Meta Quest\".",
     "Meta Quest (VR): abra o site no navegador do óculos e aperte o botão VR no canto do jogo. A visão é 360° (a cabeça da personagem segue a sua), o tamanho vem da altura dos seus olhos, dar passos anda e se abaixar abaixa a personagem. Os controles — ou as suas mãos de verdade, com o rastreamento de mãos — levam as mãos e os dedos dela; o analógico anda e vira, A pula, X voa, o aperto pega e joga os objetos do mapa. Um painel na sua frente tem as expressões, as ações, o movimento, o bate-papo com teclado e as Opções. Na sala, todos veem os seus braços e mãos.",
