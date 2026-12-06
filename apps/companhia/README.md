@@ -558,6 +558,35 @@ resolução e o **balanço**. **Vestir e converter** mostra a personagem vestida
   fica igual. **Baixar .vrm** entrega a personagem vestida; **Vestir na personagem** guarda como uma **versão** nova
   dela ("Creme + Streamer Tail"), já em uso, e as peças aparecem no Editor de personagem.
 
+### PC → Meta Quest
+
+O quarto botão da Conversão, **PC → Meta Quest**, deixa uma personagem `.vrm` leve para o óculos — no padrão da
+classificação do VRChat para Quest (*Excellent*, *Good*, *Medium*, *Poor*, *Very Poor*). Escolha a **personagem** (as
+guardadas; a de agora já vem escolhida) **ou um arquivo** `.vrm`; o painel mostra como ela está agora. O resultado de
+**converter avatar** também tem o botão **Otimizar para Meta Quest**, que traz o avatar convertido direto para cá.
+
+- **Nível no Quest**: Excelente (até 7.500 triângulos), **Bom** (até 10.000, o padrão), Médio (15.000), Ruim (20.000)
+  ou só texturas e materiais. Os triângulos são reduzidos pelo erro quadrático (QEM): cada ponto que sai vai para cima
+  de um vizinho, então os pesos dos ossos, as formas do rosto e as texturas continuam certos; nas costuras de textura
+  os dois lados vão juntos; as bordas, o rosto (os pontos que as expressões mexem) e as juntas entre ossos saem por
+  último, e nenhum triângulo vira do avesso.
+- **Texturas**: 512, 1024 (o padrão) ou 2048 px; JPG onde não há transparência. Os mapas que o Quest não usa (relevo,
+  matcap, borda, oclusão) saem.
+- **Juntar malhas e materiais (atlas)**: as malhas presas nos ossos viram uma só (uma pele com os ossos de todas; as
+  formas do rosto uma depois da outra, e as expressões passam a apontar para a malha nova); as texturas de cada tipo
+  de material (opaco, recortado, transparente) viram um atlas, com a cor do material já aplicada (e a da sombra do
+  MToon num segundo atlas); as partes com o mesmo material viram uma. O que repete a textura (coordenadas fora de 0–1,
+  animação de textura) e as malhas que aparecem diferente em primeira pessoa ficam separados.
+- **Tirar o balanço**: tira os *spring bones* (o Quest conta cada um).
+
+O resultado é uma tabela **antes → depois** (triângulos, materiais, malhas, ossos, balanço e a memória das texturas no
+óculos, cada um com o nível) e **Baixar .vrm**, **Salvar como versão da personagem** (a versão "… + Meta Quest", para
+trocar no Editor de personagem) ou **Carregar o avatar**. O esqueleto de pessoa, as expressões, o olhar e o resto do
+VRM (0.x ou 1.0) continuam no arquivo. Ele serve para jogar o WEBC **no Meta Quest** (pelo navegador do óculos, veja
+"Óculos de VR") e para levar ao **Unity** com o UniVRM. Para o **VRChat no Quest**, o envio continua sendo pelo Unity
+(o VRChat só aceita os pacotes que o próprio Unity gera para Android); este `.vrm` já chega lá leve. Arquivos com as
+malhas comprimidas (Draco, Meshopt) precisam ser salvos sem compressão antes.
+
 ## Avatares do Unity e do VRChat (.unitypackage, .fbx)
 
 A **Conversão** (converter avatar) aceita o **`.unitypackage`** de um
@@ -1177,6 +1206,7 @@ js/sete-z.js       ler .7z (7-Zip) no navegador: LZMA2, LZMA, Copy, Deflate, BCJ
 js/rar.js          ler .rar (RAR5 e RAR4) sem compressão, no navegador
 js/efeitos.js      os efeitos de shader no Editor (desenho, contorno, látex, cristal, fantasma, olhos, neon)
 js/conversor-roupa.js  o conversor de roupas: vestir uma roupa ou um acessório num .vrm (ossos ligados, balanço)
+js/quest.js        o conversor PC → Meta Quest: a classificação do Quest, juntar malhas, atlas, reduzir triângulos (QEM)
 js/pagina-ia.js    a página IA: a IA ligada e conectar uma (o Gemini primeiro: a chave, conectar e testar)
 js/ajuda-ia.js     a ajuda da IA no conversor (Gemini ou a IA configurada): ossos e texturas quando o arquivo não diz
 js/colisao.js      o que segura a pessoa no cenário, e as plantas que dobram com o vento e com quem passa
@@ -1247,6 +1277,7 @@ python3 tests/testar_navegador.py companhia_contas  # contas: código por e-mail
 python3 tests/testar_navegador.py companhia_sketchfab  # Sketchfab de mentira: buscar, licenças, trazer para a loja, mapa com movimento numa sala
 python3 tests/testar_navegador.py companhia_ik  # IK das pernas: um pé no degrau e o outro no piso, a rampa e a opção de desligar
 python3 tests/testar_navegador.py companhia_vr  # o VR com um óculos de mentira: cabeça, tamanho, mãos e dedos, andar, abaixar, painel, bate-papo, mãos de verdade
+python3 tests/testar_navegador.py companhia_quest  # PC → Meta Quest: medir, juntar malhas, atlas, reduzir triângulos, expressões, VRM 0.x e 1.0
 ```
 
 O `companhia_sala` abre dois navegadores: um cria a sala com um cenário, o outro entra pelo link, e os dois se
@@ -1278,6 +1309,9 @@ na hora. Se o aparelho tiver o Blender (ou o módulo `bpy`), ele confere também
 - **No VR**: o corpo segue a cabeça e as mãos (sem rastrear a cintura e os pés: as pernas andam pelo movimento de
   andar); o painel faz o que o jogo faz, mas as janelas da página (lojas, editores, conversão) abrem fora do VR. Os
   personagens Live2D (2D) não entram no VR.
+- **PC → Meta Quest**: sai um `.vrm` leve, não o pacote do VRChat para Android (esse só o Unity gera); as malhas
+  sem pele (presas num osso pelo nó) não são juntadas às outras, e a classificação é uma estimativa parecida com a do
+  VRChat (a memória das texturas conta ~1 byte por pixel, como as comprimidas do Quest).
 - **Movimentos `.vmd`** (MikuMikuDance) não abrem; converta para `.vrma`, `.fbx` ou `.bvh`. Dos `.anim` do Unity,
   só os Humanoid em texto (os de objetos, rosto ou parâmetros, os comprimidos e os binários ficam de fora).
 - **Captura de movimento**: é de uma câmera só, então a profundidade (um braço para a frente, as pernas) é

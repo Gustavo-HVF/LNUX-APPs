@@ -1299,6 +1299,22 @@ html[data-webc="site"] .mira-item { display: none; }
 .conversao-avisos p { margin: 2px 0; }
 .conversao-acoes { display: flex; flex-wrap: wrap; gap: 8px; }
 .conversao.soltando .conversao-previa { box-shadow: inset 0 0 0 4px #fff; }
+/* quatro escolhas: um pouco mais baixas, para caberem juntas */
+.conversao-lado:has(> .conversao-escolha:nth-child(4)) { gap: 16px; }
+.conversao-lado:has(> .conversao-escolha:nth-child(4)) .conversao-escolha { min-height: clamp(120px, 19vh, 230px); }
+/* PC → Meta Quest (js/quest.js) */
+.quest-explica { margin: 0; font-size: .9rem; opacity: .8; }
+.quest-medidas:empty { display: none; }
+.quest-medidas p { margin: 0; padding: 0 6px; font-size: .9rem; }
+.quest-tabela { width: 100%; border-collapse: collapse; font-size: .92rem; }
+.quest-tabela th, .quest-tabela td { padding: 5px 6px; text-align: left; border-bottom: 1px solid rgba(0, 0, 0, .08); }
+.quest-tabela thead th { font-size: .8rem; opacity: .7; }
+.quest-nivel { display: inline-block; padding: 1px 8px; border-radius: 99px; font-size: .75rem; font-weight: 700; color: #fff; background: #777; white-space: nowrap; }
+.quest-nivel[data-nivel="0"] { background: #1f9d55; }
+.quest-nivel[data-nivel="1"] { background: #3b82f6; }
+.quest-nivel[data-nivel="2"] { background: #d97706; }
+.quest-nivel[data-nivel="3"] { background: #dc2626; }
+.quest-nivel[data-nivel="4"] { background: #7f1d1d; }
 @media (max-width: 860px) {
   .conversao-corpo { grid-template-columns: minmax(0, 1fr); }
   .conversao-previa { min-height: 300px; border-radius: 32px; }
