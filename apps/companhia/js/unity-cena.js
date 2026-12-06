@@ -21,7 +21,9 @@
  *         colisor, quique e atrito do material de física), com as peças filhas dentro dele;
  *       · o VRC Pickup do VRChat (o componente com "pickupable") marca o corpo como pegável (webc.corpo.pegavel).
  * O céu da cena (RenderSettings) é lido por js/ceu.js e vai no .glb (userData.webc.ceu).
- * O que não vem: terrenos (Terrain), luzes assadas (lightmaps), sondas, scripts (Udon), partículas, sons e animações.
+ * As partículas (ParticleSystem) vão nos extras (userData.webc.particulas: os sistemas lidos por js/particulas.js, os
+ * materiais e as texturas pequenas, até 256 px) e o WEBC as faz andar ao abrir o mapa (js/mundo.js).
+ * O que não vem: terrenos (Terrain), luzes assadas (lightmaps), sondas, scripts (Udon), sons e animações.
  *
  * C.unityCena = {cenas(arquivos) → [caminhos .unity], montar(arquivos, cena, {carregarModelo}) → {grupo, colocados, faltaram}}.
  */
@@ -253,7 +255,7 @@
         fisicos.set(guid, r);
         return r;
       };
-      let colisoresSolidos = 0, corposFeitos = 0, pegaveisFeitos = 0, soColisao = 0, partida = null;
+      let colisoresSolidos = 0, corposFeitos = 0, pegaveisFeitos = 0, soColisao = 0, partida = null, particulasFeitas = 0;
       // (sem "wireframe": o exportador de glTF gravaria como linhas, e o jogo não acharia a malha)
       const MATERIAL_COLISAO = new T.MeshBasicMaterial({ name: "WEBC_colisor", color: 0xff00ff, transparent: true, opacity: 0.2, depthWrite: false });
       /** A geometria de um colisor de forma (caixa, esfera, cápsula) no espaço do objeto (three.js). */
@@ -457,6 +459,37 @@
           const tam = caixa.getSize(new T.Vector3()), ctr = caixa.getCenter(new T.Vector3());
           dados.forma = { tipo: "caixa", centro: ctr.toArray().map((v) => +v.toFixed(4)), meia: tam.multiplyScalar(0.5).toArray().map((v) => +v.toFixed(4)) };
         }
+        // as partículas (ParticleSystem): vão nos extras do .glb (userData.webc.particulas), lidas por js/mundo.js
+        if (C.particulas && C.particulas.temParticulas(texto)) {
+          try {
+            const lido = C.particulas.ler(texto);
+            if (lido.sistemas.length) {
+              const materiais = {}, texturas = {};
+              for (const s of lido.sistemas) for (const g of s.desenho.materiais) {
+                if (!g || materiais[g] || !guids.has(g) || !/\.mat$/i.test(guids.get(g))) continue;
+                const mat = C.avatar.lerMat(await arquivos.get(guids.get(g)).text());
+                const cs = mat.shader && mat.shader.guid && guids.get(mat.shader.guid);
+                const m = C.particulas.materialDoUnity(mat, cs && /\.shader$/i.test(cs) && arquivos.has(cs) ? await arquivos.get(cs).text() : null);
+                if (m.textura && !texturas[m.textura]) {
+                  const tela = guids.has(m.textura) && arquivos.has(guids.get(m.textura)) ? await imagem(guids.get(m.textura)) : null;
+                  if (tela) {
+                    const k = Math.min(1, 256 / Math.max(tela.width, tela.height)), pequena = document.createElement("canvas");
+                    pequena.width = Math.max(1, Math.round(tela.width * k)); pequena.height = Math.max(1, Math.round(tela.height * k));
+                    pequena.getContext("2d").drawImage(tela, 0, 0, pequena.width, pequena.height);
+                    texturas[m.textura] = pequena.toDataURL("image/png");
+                  } else m.textura = null;
+                }
+                materiais[g] = m;
+              }
+              const g = new T.Group();
+              g.name = "WEBC_particulas";
+              g.applyMatrix4(base);
+              g.userData.webc = { particulas: { sistemas: lido.sistemas, materiais, texturas } };
+              destino.add(g);
+              particulasFeitas += lido.sistemas.length;
+            }
+          } catch (e) { console.warn("unity-cena: partículas não lidas", e); }
+        }
         // as instâncias de prefab (de um modelo, ou de outro .prefab)
         for (const inst of c.instancias.values()) {
           const l = lugarDaInstancia(inst);
@@ -480,7 +513,7 @@
       // com colisores sólidos, quem decide a colisão é o Unity: o resto atravessa (webc.colide falso nas peças sem colisor)
       grupo.userData.webc = { colisoesDoUnity: colisoresSolidos > 0, versao: 1, ...(partida ? { partida } : {}) };
       if (!colisoresSolidos) grupo.traverse((o) => { if (o.userData.webc && o.userData.webc.colide === false && !o.userData.webc.soColisao) delete o.userData.webc.colide; });
-      return { grupo, colocados, faltaram: [...faltaram], fisica: { colisores: colisoresSolidos, soColisao, corpos: corposFeitos, pegaveis: pegaveisFeitos }, texturas: { lidas: texturasLidas, previas: texturasPrevia } };
+      return { grupo, colocados, faltaram: [...faltaram], fisica: { colisores: colisoresSolidos, soColisao, corpos: corposFeitos, pegaveis: pegaveisFeitos }, texturas: { lidas: texturasLidas, previas: texturasPrevia }, particulas: particulasFeitas };
     },
   };
 })();

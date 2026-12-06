@@ -21,6 +21,7 @@ o teste dela é pulado:
 """
 from __future__ import annotations
 
+import contextlib
 import os
 import shutil
 import socket
@@ -32,7 +33,7 @@ import urllib.request
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parent.parent
-APPS = ["som", "video", "render", "audio", "efeitos", "vlc", "companhia", "companhia_vrm", "companhia_corpo", "companhia_mapas", "companhia_sala", "companhia_avatar", "companhia_loja", "companhia_contas", "companhia_cenario", "companhia_video", "companhia_luzes", "companhia_webc", "companhia_sketchfab", "companhia_ik", "companhia_pessoas", "companhia_nulos", "companhia_cameras", "companhia_itens", "companhia_blend_personagem", "companhia_pacote", "companhia_fisica", "companhia_texturas", "companhia_avatar_extras", "companhia_conversao", "companhia_editor", "companhia_reorganizacao", "companhia_roupa", "companhia_7z", "companhia_shaders", "companhia_animacoes", "companhia_ceu", "companhia_roupa_encaixe"]  # render e audio: partes do Vídeo testadas sozinhas
+APPS = ["som", "video", "render", "audio", "efeitos", "vlc", "companhia", "companhia_vrm", "companhia_corpo", "companhia_mapas", "companhia_sala", "companhia_avatar", "companhia_loja", "companhia_contas", "companhia_cenario", "companhia_video", "companhia_luzes", "companhia_webc", "companhia_sketchfab", "companhia_ik", "companhia_pessoas", "companhia_nulos", "companhia_cameras", "companhia_itens", "companhia_blend_personagem", "companhia_pacote", "companhia_fisica", "companhia_texturas", "companhia_avatar_extras", "companhia_conversao", "companhia_editor", "companhia_reorganizacao", "companhia_roupa", "companhia_7z", "companhia_shaders", "companhia_animacoes", "companhia_ceu", "companhia_roupa_encaixe", "companhia_vr", "companhia_quest", "companhia_particulas"]  # render e audio: partes do Vídeo testadas sozinhas
 
 
 def porta_livre() -> int:
@@ -68,6 +69,32 @@ def gerar_midias(pasta: Path):
     (pasta / "saida").mkdir(exist_ok=True)
 
 
+@contextlib.contextmanager
+def servidor(tmp: Path, app: str, n: int):
+    """Sobe o servidor numa porta livre, com as pastas de dados só deste app, e devolve o ambiente do teste."""
+    dados = tmp / f"dados-{n}-{app}"
+    porta_sketchfab = porta_livre()  # um Sketchfab de mentira, que o teste companhia_sketchfab sobe nessa porta
+    env = {**os.environ, "LNUX_APPS_DADOS": str(dados), "LNUX_SALA_SUMIU": "240", "LNUX_SALA_VAZIA": "600",  # sem placa de vídeo, a página trava ao desenhar o cenário
+           "LNUX_SKETCHFAB_API": f"http://127.0.0.1:{porta_sketchfab}/v3"}
+    env.pop("SKETCHFAB_TOKEN", None)
+    porta = porta_livre()
+    proc = subprocess.Popen([sys.executable, str(RAIZ / "servidor" / "lnux_apps.py"), "--porta", str(porta), "--raiz", str(tmp)],
+                            env=env, stdout=subprocess.DEVNULL, stderr=open(tmp / f"servidor-{n}-{app}.log", "w"))
+    try:
+        for _ in range(50):
+            try:
+                urllib.request.urlopen(f"http://127.0.0.1:{porta}/apps.json", timeout=1)
+                break
+            except OSError:
+                time.sleep(0.1)
+        token = subprocess.run([sys.executable, str(RAIZ / "servidor" / "lnux_apps.py"), "--mostrar-token"], env=env, capture_output=True, text=True).stdout.strip()
+        yield {**os.environ, "LNUX_TESTE_BASE": f"http://127.0.0.1:{porta}", "LNUX_TESTE_TOKEN": token,
+               "LNUX_TESTE_MIDIAS": str(tmp / "midias"), "LNUX_TESTE_SAIDA": str(tmp), "LNUX_TESTE_SKETCHFAB_PORTA": str(porta_sketchfab)}
+    finally:
+        proc.terminate()
+        proc.wait(timeout=10)
+
+
 def main(argv: list) -> int:
     escolhidos = argv or APPS
     faltando = [p for p in ("node", "ffmpeg", "ffprobe") if not shutil.which(p)]
@@ -80,32 +107,15 @@ def main(argv: list) -> int:
     with tempfile.TemporaryDirectory(prefix="lnux-apps-navegador-") as tmp:
         tmp = Path(tmp)
         gerar_midias(tmp / "midias")
-        porta_sketchfab = porta_livre()  # um Sketchfab de mentira, que o teste companhia_sketchfab sobe nessa porta
-        env = {**os.environ, "LNUX_APPS_DADOS": str(tmp / "dados"), "LNUX_SALA_SUMIU": "240", "LNUX_SALA_VAZIA": "600",  # sem placa de vídeo, a página trava ao desenhar o cenário
-               "LNUX_SKETCHFAB_API": f"http://127.0.0.1:{porta_sketchfab}/v3"}
-        env.pop("SKETCHFAB_TOKEN", None)
-        porta = porta_livre()
-        servidor = subprocess.Popen([sys.executable, str(RAIZ / "servidor" / "lnux_apps.py"), "--porta", str(porta), "--raiz", str(tmp)],
-                                    env=env, stdout=subprocess.DEVNULL, stderr=open(tmp / "servidor.log", "w"))
-        try:
-            for _ in range(50):
-                try:
-                    urllib.request.urlopen(f"http://127.0.0.1:{porta}/apps.json", timeout=1)
-                    break
-                except OSError:
-                    time.sleep(0.1)
-            token = subprocess.run([sys.executable, str(RAIZ / "servidor" / "lnux_apps.py"), "--mostrar-token"], env=env, capture_output=True, text=True).stdout.strip()
-            ambiente = {**os.environ, "LNUX_TESTE_BASE": f"http://127.0.0.1:{porta}", "LNUX_TESTE_TOKEN": token,
-                        "LNUX_TESTE_MIDIAS": str(tmp / "midias"), "LNUX_TESTE_SAIDA": str(tmp), "LNUX_TESTE_SKETCHFAB_PORTA": str(porta_sketchfab)}
-            falhou = []
-            for app in escolhidos:
-                print(f"\n── {app} ──")
+        falhou = []
+        for n, app in enumerate(escolhidos):
+            print(f"\n── {app} ──")
+            # cada app com um servidor novo e as pastas de dados dele: as salas (que ficam na memória do servidor, abertas
+            # por minutos depois que o navegador do teste fecha), as contas e a loja de um teste não aparecem no seguinte
+            with servidor(tmp, app, n) as ambiente:
                 r = subprocess.run(["node", str(RAIZ / "tests" / "navegador" / f"testar_{app}.js")], env=ambiente, timeout=600)
-                if r.returncode != 0:
-                    falhou.append(app)
-        finally:
-            servidor.terminate()
-            servidor.wait(timeout=10)
+            if r.returncode != 0:
+                falhou.append(app)
     print("\n" + ("✔ Todos os apps passaram." if not falhou else f"✖ Falharam: {', '.join(falhou)}"))
     return 1 if falhou else 0
 

@@ -567,6 +567,8 @@
       this.anim.definirDescanso(this.descanso);
       this.anim.aoTerminar = (info) => this.emit("movimento-terminou", info);
       this.captura = null;                // C.Captura ligada (a tela põe aqui)
+      this.vr = null;                     // o óculos de VR, quando está nele (js/vr.js)
+      this.emSala = null;                 // () → está numa sala (o app põe): com o site do WEBC por cima, só então o palco anima
       this.rastreado = null;
       this.morfos = new Map();            // formas do rosto fora das expressões (VRoid: Fcl_BRW_*, Fcl_MTH_*...)
       this.aproximar = 0;
@@ -597,7 +599,7 @@
     }
     redimensionar() {
       const W = this.conteiner.clientWidth, H = this.conteiner.clientHeight;
-      if (!W || !H) return;
+      if (!W || !H || (this.renderer.xr && this.renderer.xr.isPresenting)) return; // no VR, o tamanho é o do óculos
       this.renderer.setSize(W, H, false);
       this.view.style.width = "100%";
       this.view.style.height = "100%";
@@ -722,6 +724,8 @@
       for (const [peca, blob] of Object.entries(roupa.texturas || {})) await this.trocarTextura(peca, blob).catch((e) => console.warn("textura", peca, e));
       // os efeitos de shader escolhidos no Editor de personagem (js/efeitos.js)
       if (C.efeitos) { try { await C.efeitos.preparar(roupa.shaders); C.efeitos.aplicarTodos(vrm.scene, this.texturaveis, roupa.shaders); } catch (e) { console.warn("efeitos", e); } }
+      // (trocou de personagem enquanto as texturas e os efeitos abriam: o descarregar já soltou este modelo)
+      if (this.personagem !== p || this.vrm !== vrm) return null;
       // esqueleto: os ossos, as medidas na pose em T, o ajuste guardado e a pose de descanso (braços para baixo)
       this.lerEsqueleto();
       this.definirAjuste(p.esqueleto || null, { medir: false });
@@ -1038,7 +1042,11 @@
     // ── a cada quadro
     quadro() {
       const dt = Math.min(0.1, this.relogio.getDelta());
-      const vrm = this.vrm;
+      const vrm = this.vrm, vr = this.vr && this.vr.ativo ? this.vr : null;
+      // com o site do WEBC por cima (o jogo fica escondido), nada é desenhado; numa sala, a personagem continua (os outros a veem)
+      const escondido = !vr && document.documentElement.dataset.webc === "site";
+      if (escondido && !(this.emSala && this.emSala())) return;
+      if (vr) { try { vr.antes(dt); } catch (e) { console.error(e); } } // no VR: a cabeça, os controles e o andar de verdade
       if (this.mundo) { try { this.mundo.atualizar(dt); } catch (e) { console.error(e); } }
       if (vrm) {
         try { this.animar(dt); vrm.update(dt); this.depois(); } catch (e) { console.error(e); }
@@ -1046,6 +1054,8 @@
       if (this.mundo && this.mundo.andando) { try { this.mundo.camera(dt); } catch (e) { console.error(e); } }
       if (this.mundo && this.mundo.luzes) { try { this.mundo.luzes.quadro(dt); } catch (e) { console.error(e); } } // as luzes do mapa acesas (js/luzes.js)
       if (this.ouvintes.quadro) this.emit("quadro", dt); // quem desenha junto com o palco (as telas de vídeo, js/video.js)
+      if (vr) { try { vr.depois(dt); } catch (e) { console.error(e); } }
+      if (escondido) return;
       this.atualizarLuz();
       this.renderer.render(this.cena, this.camera);
     }
@@ -1136,8 +1146,10 @@
       }
       if (andando) pesoMov = Math.max(pesoMov, mundo.posar(pose, this.quadrilDesl, dt, pesoMov));
       // 3. captura de movimento (câmera)
-      const cap = this.captura && this.captura.ativa ? this.captura : null;
-      const ras = (this.rastreado = cap ? cap.aplicar(pose, dt, this) : null);
+      //    (no VR, quem manda na cabeça, nas mãos e nos dedos é o óculos: js/vr.js)
+      const vr = this.vr && this.vr.ativo ? this.vr : null;
+      const cap = !vr && this.captura && this.captura.ativa ? this.captura : null;
+      const ras = (this.rastreado = vr ? vr.aplicar(pose, dt) : cap ? cap.aplicar(pose, dt, this) : null);
       if (ras && ras.pernas) this.quadrilDesl.y += (this.peDescanso - this.peMaisBaixo(pose)) * ras.pernas; // os pés ficam no chão
       // 4. emoção e gestos (somados por cima)
       const post = POSTURA[this.emocao] || {};
@@ -1228,6 +1240,8 @@
         this._frente = (this._frente || new window.THREE.Vector3()).set(0, 0, 1).applyQuaternion(this.raiz.quaternion);
         this.ik = C.ikDosPes(vrm, { colisor: mundo.colisor, base: this.raiz.position, frente: this._frente, ativo: ligada, dt, estado: (this.estadoIk = this.estadoIk || {}) });
       }
+      // 8. no VR: se abaixar, a cabeça e os braços (IK no mundo, para a mão ir onde o controle está)
+      if (vr) { try { vr.ik(dt); } catch (e) { console.error(e); } }
       // câmera do retrato: chegar perto
       if (!andando) {
         this.aproximar = misturar(this.aproximar, aproximar, Math.min(1, dt * 8));

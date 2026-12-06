@@ -51,9 +51,11 @@
         palco3d.captura = captura;
         // voar (atravessar as paredes): sozinho, sempre; numa sala, só quem criou
         palco3d.mundo.podeVoar = () => !(sala && sala.dentro) || !!sala.chave;
+        palco3d.emSala = () => !!(sala && sala.dentro); // com o site por cima, fora de uma sala o palco nem anima
         // as pessoas da sala são sólidas: ninguém atravessa ninguém
         palco3d.mundo.outros = () => (sala && sala.dentro ? [...sala.remotos.values()].map((r) => ({ p: r.grupo.position, raio: Math.max(0.12, (r.altura || 1.65) * 0.16), altura: r.altura || 1.65, vel: r.velocidade || null, caido: r.estado === "caido" })) : []);
         videos.ligar(palco3d); // as telas de vídeo no cenário (js/video.js)
+        ligarEfeitos(palco3d); // os efeitos de partículas na personagem (js/efeitos-particulas.js)
       }
       captura.palco = palco3d;
       palco2d.descarregar();
@@ -442,7 +444,9 @@
   // ── Abrir personagem ─────────────────────────────────────────────────
 
   let pronto = false; // fim da abertura (histórico, reanálise e saudação) — os testes esperam por ele
+  let abrindoPersonagem = 0; // cada abertura tem o seu número: trocar de novo no meio faz a anterior desistir
   async function abrirPersonagem(id, { saudar = true } = {}) {
+    const minha = ++abrindoPersonagem, desistiu = () => minha !== abrindoPersonagem;
     pronto = false;
     $("#palco-carregando").textContent = "Carregando...";
     $("#palco-carregando").hidden = false;
@@ -451,11 +455,16 @@
       if (pedido) pedido.abort();
       palco.descarregar(); // tira a anterior antes de ler a nova (o desenho e a leitura do ZIP disputam o aparelho)
       const p = await C.lerPersonagem(id);
+      if (desistiu()) return;
       if (!p) throw new Error("Essa personagem não está mais guardada.");
       if (p.tipo !== "vrm" && !live2d) { await mostrarVazio(); LNUX.aviso("Falta o núcleo do Live2D (veja o aviso na tela). Personagens VRoid (.vrm) abrem sem ele.", "alerta"); return; }
       await usarPalco(p.tipo === "vrm" ? "vrm" : "live2d");
+      if (desistiu()) return;
       reduziuPorFalha = null;
-      await palco.carregar(p);
+      // (se outra personagem foi escolhida enquanto esta abria, o palco devolve null; antes, esta ficava como a atual
+      // com o modelo da outra na tela, ou o erro dela tirava a outra do palco)
+      const carregada = await palco.carregar(p);
+      if (desistiu() || !carregada) return;
       if (reduziuPorFalha) {
         // guarda o tamanho que funcionou, para não tentar de novo da próxima vez
         p.qualidade = String(palco.limiteUsado);
@@ -476,21 +485,24 @@
       atualizarChipRoupa();
       atualizarChipMovimento();
       await estudio.aoAbrirPersonagem(); // o cenário e os movimentos de andar em uso (só personagens VRoid)
+      if (desistiu()) return;
       if (jogando()) { est = { afeto: 0, fatos: [], pessoa: "" }; return; } // jogar: sem memória, saudação nem chat bot
       est = await mem.estado(id);
+      if (desistiu()) return;
       atualizarAfeto();
       await desenharHistorico();
       const { passou, estado } = await mem.visitar(id);
+      if (desistiu()) return;
       est = estado;
       // reanalisa o que ficou das conversas anteriores (local sempre; IA leve se houver conversa nova suficiente)
       const r = await analisarMemoria(true);
-      if (saudar) await saudacao(passou, r);
+      if (saudar && !desistiu()) await saudacao(passou, r);
     } catch (e) {
+      if (desistiu()) return; // (o erro é de uma personagem que já foi trocada: não tira a nova do palco)
       LNUX.erro(e);
       await mostrarVazio();
     } finally {
-      $("#palco-carregando").hidden = true;
-      pronto = true;
+      if (!desistiu()) { $("#palco-carregando").hidden = true; pronto = true; }
     }
   }
 
@@ -925,6 +937,80 @@
         lista),
       botoes: [{ rotulo: "Fechar", primario: true, valor: true }] });
   }
+  // ── Efeitos de partículas (js/efeitos-particulas.js, js/particulas.js) ─────────
+  let punhoTecla = false;
+  /** O chão embaixo de um ponto (para as partículas que batem): o colisor do mapa, o chão quadriculado (0) ou nada. */
+  function chaoDoPalco(x, y, z) {
+    const m = palco3d && palco3d.mundo, T = window.THREE;
+    if (!m) return 0;
+    if (!m.colisor) return m.mapa ? null : 0;
+    const raio = chaoDoPalco.raio || (chaoDoPalco.raio = new T.Ray(new T.Vector3(), new T.Vector3(0, -1, 0)));
+    raio.origin.set(x, y + 0.4, z);
+    const toque = m.colisor.geometry.boundsTree.raycastFirst(raio, T.DoubleSide);
+    return toque ? toque.point.y : null;
+  }
+  /** A mão fechada (para os efeitos "de punho"): Z no teclado, ou no VR o gatilho e o aperto juntos. */
+  function punhoFechado() {
+    if (punhoTecla) return true;
+    const vr = palco3d && palco3d.vr;
+    return !!(vr && vr.ativo && (vr.maos || []).some((m) => m.gatilho > 0.7 && m.aperto > 0.7));
+  }
+  function ligarEfeitos(p) {
+    if (!C.efeitosParticulas || p.efeitos) return;
+    p.efeitos = new C.efeitosParticulas.Vivos({ cena: p.cena, alvo: () => (p.vrm ? { nos: p.nos, v0: p.v0, raiz: p.raiz } : null), chao: chaoDoPalco });
+    p.on("quadro", (dt) => { p.efeitos.punho = punhoFechado(); p.efeitos.atualizar(dt); });
+    const editavel = (e) => /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable;
+    window.addEventListener("keydown", (e) => { if (e.code === "KeyZ" && !editavel(e) && !e.ctrlKey && !e.metaKey && !e.altKey && !document.querySelector(".lnux-fundo-modal, .jogo-opcoes-fundo")) punhoTecla = true; });
+    window.addEventListener("keyup", (e) => { if (e.code === "KeyZ") punhoTecla = false; });
+    window.addEventListener("blur", () => { punhoTecla = false; });
+  }
+  /** Importa efeitos (Map nome → Blob) e avisa. */
+  async function importarEfeitos(arquivos) {
+    const prog = LNUX.progresso(C.t("Lendo as partículas..."));
+    let r;
+    try { r = await C.efeitosParticulas.importar(arquivos); } finally { prog.fechar(); }
+    if (r.novos.length) LNUX.aviso(C.t("{n} efeito(s) de partículas guardado(s): ligue no menu de ações (B) › Efeitos, ou em Personagem › Efeitos de partículas.", { n: r.novos.length }) + (r.erros.length ? " " + r.erros.join(" ") : ""), "ok", 9000);
+    else LNUX.aviso(r.erros.join(" ") || C.t("Nenhum efeito de partículas no que foi escolhido."), "alerta", 9000);
+    return r;
+  }
+  /** Personagem › Efeitos de partículas: a biblioteca (importar, ligar, onde fica no corpo, punho, apagar). */
+  async function abrirEfeitos() {
+    const lista = el("div", { class: "ajustes", id: "lista-efeitos", style: { maxHeight: "50vh", overflow: "auto" } });
+    const vivos = () => palco3d && palco3d.vrm && palco3d.efeitos;
+    const desenhar = async () => {
+      const l = await C.efeitosParticulas.lista();
+      lista.replaceChildren(...(l.length ? l.map((ef) => {
+        const v = vivos(), ligado = !!(v && v.ligado(ef.id));
+        const lugar = el("select", { "aria-label": C.t("Onde fica no corpo"), class: "efeito-lugar", onchange: async () => { await C.efeitosParticulas.definirLugar(ef.id, lugar.value); if (v) v.mudarLugar(ef.id, lugar.value); } },
+          ...Object.entries(C.efeitosParticulas.LUGARES).map(([k, x]) => el("option", { value: k, selected: k === ef.lugar }, C.t(x.nome))));
+        const punho = el("input", { type: "checkbox", checked: !!ef.punho, onchange: async () => { await C.efeitosParticulas.definirPunho(ef.id, punho.checked); if (v && v.vivos.get(ef.id)) v.vivos.get(ef.id).reg.punho = punho.checked; } });
+        return el("div", { class: "linha efeito-linha", "data-efeito": ef.id, style: { justifyContent: "space-between", gap: "8px", flexWrap: "wrap" } },
+          el("span", { style: { flex: "1 1 180px" } }, el("b", { translate: "no" }, ef.nome), el("span", { class: "fraco pequeno" }, ` · ${ef.pacote ? ef.pacote + " · " : ""}${C.t("{n} sistema(s)", { n: ef.sistemas })}`)),
+          lugar,
+          el("label", { class: "pequeno", title: C.t("Só solta partículas com a mão fechada: segure Z, ou feche a mão no VR") }, punho, " ", C.t("punho (Z)")),
+          el("button", { type: "button", class: "lnux-botao pequeno" + (ligado ? " primario" : ""), "data-ligar": ef.id, "aria-pressed": String(ligado), disabled: !v,
+            onclick: async () => { try { await v.alternar(ef.id); if (C.menuRadial && C.menuRadial.aoMudarEfeitos) C.menuRadial.aoMudarEfeitos(); } catch (e) { LNUX.erro(e); } desenhar(); } }, ligado ? C.t("Desligar") : C.t("Ligar")),
+          el("button", { type: "button", class: "lnux-botao pequeno", onclick: async () => { if (v) await v.ligar(ef.id, false); await C.efeitosParticulas.apagar(ef.id); desenhar(); } }, C.t("Apagar")));
+      }) : [el("p", { class: "fraco", style: { margin: 0 } }, C.t("Nenhum efeito ainda. Importe um pacote do Unity com partículas (ParticleSystem)."))]));
+    };
+    const importar = async () => {
+      const arqs = await LNUX.arquivos.abrir({ titulo: C.t("Efeitos de partículas (.unitypackage, ZIP, .7z, .rar ou .prefab)"), aceitar: ".unitypackage,.zip,.7z,.rar,.prefab,.mat,.png,.jpg,.tga,.psd,.shader,.meta", multiplos: true });
+      if (!arqs.length) return;
+      const m = new Map();
+      for (const a of arqs) m.set(a.nome, await a.blob());
+      await importarEfeitos(m);
+      desenhar();
+    };
+    await desenhar();
+    await LNUX.dialogo({ titulo: "Efeitos de partículas", largo: true,
+      corpo: el("div", { class: "ajustes" },
+        el("p", { style: { margin: 0 } }, C.t("Fogo, aura, faíscas, pegadas, confete: os efeitos de partículas (ParticleSystem) dos pacotes do Unity e do VRChat, presos à sua personagem. Ligue aqui ou no menu de ações (B) › Efeitos; numa sala, todos veem.")),
+        el("p", { class: "fraco pequeno", style: { margin: 0 } }, C.t("Cada prefab com partículas vira um efeito. Escolha onde ele fica no corpo; os marcados com \"punho\" só disparam com a mão fechada (segure Z, ou feche a mão no VR), como os gestos do VRChat.")),
+        !vivos() ? el("p", { class: "conta-msg", role: "status", style: { margin: 0 } }, C.t("Abra uma personagem VRoid (.vrm) para ligar os efeitos.")) : null,
+        el("div", { class: "linha" }, el("button", { type: "button", class: "lnux-botao primario", id: "importar-efeitos", onclick: () => importar().catch(LNUX.erro) }, C.t("Importar efeitos..."))),
+        lista),
+      botoes: [{ rotulo: "Fechar", primario: true, valor: true }] });
+  }
   /**
    * A janela "Escolher os ossos": para cada osso de pessoa (quadril, coluna, braços...), qual osso do arquivo ele é.
    * ossosDoModelo: [{nome, pai}]; atual: {ossoVRM: nome}. Devolve {ossoVRM: nome ou ""} ou null se desistiu.
@@ -1096,6 +1182,11 @@
     if (pacote) {
       try {
         const dentro = await C.lerUnityPackage(await pacote.blob());
+        // efeitos de partículas (fogo, aura, pegadas...: prefabs com ParticleSystem, sem modelo de pessoa): vão para Efeitos
+        if (C.efeitosParticulas && !C.avatar.pareceAvatar(dentro) && !(C.unityCena && C.unityCena.cenas(dentro).length) && (await C.efeitosParticulas.temParticulas(dentro))) {
+          await importarEfeitos(new Map([[pacote.nome, await pacote.blob()]]));
+          return;
+        }
         // só animações (como os pacotes de sentar, deitar e emotes do VRChat): vão para o menu de ações
         if (C.movimentos.pacoteSoDeAnimacoes(dentro)) {
           if (!noPalco3D) { LNUX.aviso("As animações do VRChat são para personagens VRoid (.vrm): abra uma primeiro.", "alerta"); return; }
@@ -2124,6 +2215,8 @@
       secoes: secoesDoJogo,
       itens: ctxItens,
     });
+    // o óculos de VR (js/vr.js): o mesmo jogo, com as expressões, as Opções e o bate-papo no painel de dentro
+    if (C.vr) C.vr.ligar({ palco: () => palco3d, jogo: () => jogo, secoes: secoesDoJogo, usarItem: () => ctxItens.usar() });
   }
   /** As seções da janela Opções, com os itens dos menus de sempre (sem a loja: ela fica no site). */
   function secoesDoJogo() {
@@ -2190,6 +2283,7 @@
       "-",
       { rotulo: "Perfil e personalidade...", acao: janelaPerfil, ativo: comPersonagem },
       { rotulo: "Emoções e expressões...", acao: janelaEmocoes, ativo: comPersonagem },
+      { rotulo: "Efeitos de partículas...", acao: () => abrirEfeitos().catch(LNUX.erro) },
       { rotulo: "Áreas de toque...", acao: editarZonas, ativo: comPersonagem },
       { rotulo: "Voz desta personagem...", acao: () => janelaVoz(true), ativo: comPersonagem },
       { rotulo: "Roupas (Live2D)...", acao: janelaRoupas, ativo: () => !!atual && atual.tipo !== "vrm" },

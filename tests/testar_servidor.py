@@ -602,6 +602,18 @@ def _():
     _, r, _ = S.json("POST", f"/api/sala/{c}/estado", json_corpo=eu(bia, desde=0), **visita)
     assert len(r["mensagens"]) == 1 and r["mensagens"][0]["nome"] == "Ana" and r["mensagens"][0]["texto"].startswith("Oi, Bia!") and len(r["mensagens"][0]["texto"]) == 300
     assert S.json("POST", f"/api/sala/{c}/estado", json_corpo=eu(bia, desde=1), **visita)[1]["mensagens"] == []
+    # os efeitos de partículas: cada um manda a descrição; os outros baixam quando a versão na lista muda
+    ef_url = f"/api/sala/{c}/efeitos?id={ana['id']}&segredo="
+    assert S.pedir("PUT", ef_url + "errado", corpo=b'{"efeitos": []}', **visita)[0] == 403
+    assert S.pedir("PUT", ef_url + ana["segredo"], corpo=b"[1]", **visita)[0] == 400
+    assert S.pedir("PUT", ef_url + ana["segredo"], corpo=b"nao-e-json", **visita)[0] == 400
+    status, r, _ = S.json("PUT", ef_url + ana["segredo"], corpo=b'{"versao": 1, "efeitos": [{"id": "ef1", "nome": "Fogo"}]}', **visita)
+    assert status == 201 and r["efeitos"] == 1
+    assert S.pedir("GET", f"/api/sala/{c}/efeitos/{bia['id']}", **visita)[0] == 404
+    status, _, dados = S.pedir("GET", f"/api/sala/{c}/efeitos/{ana['id']}", **visita)
+    assert status == 200 and json.loads(dados)["efeitos"][0]["nome"] == "Fogo"
+    _, r, _ = S.json("POST", f"/api/sala/{c}/estado", json_corpo=eu(bia, desde=1), **visita)
+    assert next(x for x in r["pessoas"] if x["id"] == ana["id"])["efeitos"] == 1
     # chat privado: a Ana pede, a Bia vê o pedido e aceita; só as duas veem as mensagens; fechar
     privado = lambda j, **mais: S.json("POST", f"/api/sala/{c}/privado", json_corpo=eu(j, **mais), **visita)
     assert privado(ana, para=ana["id"], acao="pedir")[0] == 400 and privado(ana, para="naoexiste", acao="pedir")[0] == 404

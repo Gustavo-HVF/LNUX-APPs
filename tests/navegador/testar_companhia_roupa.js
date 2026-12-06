@@ -81,7 +81,7 @@ const ok = (c, m) => { if (c) { passos++; console.log("  ✔ " + m); } else { er
     await ev(async (b64) => { await C.importarPacote(new Map([["Boneco.vrm", new Blob([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))])]])); }, bonecoVRM0().toString("base64"));
     await ev(() => C.webc.ir("conversao", { semTransicao: true }));
     await pagina.waitForSelector(".conversao-escolha[data-tipo=roupa]", { timeout: 30000 });
-    ok((await pagina.locator(".conversao-escolha").count()) === 3, "a Conversão tem três escolhas: avatar, mapa e roupa");
+    ok((await pagina.locator(".conversao-escolha").count()) === 4, "a Conversão tem quatro escolhas: avatar, mapa, roupa e PC → Meta Quest");
     await pagina.click(".conversao-escolha[data-tipo=roupa]");
     const [esc] = await Promise.all([pagina.waitForEvent("filechooser"), pagina.click("#roupa-escolher").then(() => pagina.click('.lnux-dialogo:last-of-type footer button:text-is("Escolher pelo navegador...")'))]);
     await esc.setFiles(arqRabo);

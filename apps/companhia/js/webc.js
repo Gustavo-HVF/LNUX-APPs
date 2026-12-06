@@ -149,17 +149,29 @@
   /** Um menu pequeno embaixo de um botão: itens = [{rotulo, acao, marcado, perigo}] ou "-". */
   function menuPequeno(botao, itens, classe = "") {
     const velho = document.querySelector(".webc-menu");
-    if (velho) { const era = velho.dono === botao; velho.remove(); if (era) return; }
+    if (velho) { const era = velho.dono === botao; if (velho.fechar) velho.fechar(); else velho.remove(); if (era) return; }
     const m = el("div", { class: "webc-menu " + classe, role: "menu" }, itens.filter(Boolean).map((i) => i === "-" ? el("hr") :
       el("button", { type: "button", role: "menuitem", class: (i.marcado ? "marcado " : "") + (i.perigo ? "perigo" : ""), "data-acao": i.id || "", onclick: () => { fechar(); i.acao(); } }, i.rotulo)));
     m.dono = botao;
     document.body.append(m);
+    botao.setAttribute("aria-haspopup", "menu");
+    botao.setAttribute("aria-expanded", "true");
     const r = botao.getBoundingClientRect();
     m.style.top = Math.round(r.bottom + 6) + "px";
     m.style.right = Math.max(8, Math.round(innerWidth - r.right)) + "px";
     const fora = (e) => { if (!m.contains(e.target) && !botao.contains(e.target)) fechar(); };
-    const tecla = (e) => { if (e.key === "Escape") fechar(); };
-    function fechar() { m.remove(); document.removeEventListener("pointerdown", fora, true); document.removeEventListener("keydown", tecla); }
+    // Esc fecha e devolve o foco ao botão; as setas, Home e End andam pelos itens; Tab sai do menu (e fecha)
+    const tecla = (e) => {
+      if (e.key === "Escape") { e.preventDefault(); fechar(); botao.focus(); return; }
+      if (e.key === "Tab") { fechar(); return; }
+      const itens = [...m.querySelectorAll("button")], i = itens.indexOf(document.activeElement);
+      const ir = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: itens.length - 1 }[e.key];
+      if (ir === undefined || !itens.length) return;
+      e.preventDefault();
+      itens[(ir + itens.length) % itens.length].focus();
+    };
+    m.fechar = fechar;
+    function fechar() { m.remove(); botao.setAttribute("aria-expanded", "false"); document.removeEventListener("pointerdown", fora, true); document.removeEventListener("keydown", tecla); }
     setTimeout(() => { document.addEventListener("pointerdown", fora, true); document.addEventListener("keydown", tecla); }, 0);
     const primeiro = m.querySelector("button");
     if (primeiro) primeiro.focus();
@@ -287,7 +299,12 @@
     estado.conteudo.replaceChildren(pag);
     estado.conteudo.scrollTop = 0;
     desenharEu();
-    try { estado.atual = (await PAGINAS[pagina](pag, opcoes)) || null; } catch (e) { LNUX.erro(e); }
+    let aberta = null;
+    try { aberta = (await PAGINAS[pagina](pag, opcoes)) || null; } catch (e) { LNUX.erro(e); }
+    // (foi para outra página, ou o site fechou, enquanto esta abria: ela fecha na hora; antes ela ficava como a atual e
+    // a que estava na tela nunca fechava, com a lista de salas consultando o servidor para sempre)
+    if (estado.trocando !== minha || !pag.isConnected) { if (aberta) { try { aberta.fechar(); } catch (e) { console.warn(e); } } return; }
+    estado.atual = aberta;
     requestAnimationFrame(() => requestAnimationFrame(() => pag.classList.remove("webc-entra")));
   }
 
@@ -336,6 +353,16 @@
 
   /** O que mudou no WEBC (os mais novos primeiro). */
   const MUDANCAS = [
+    "Partículas: rastros (um atrás de cada partícula, ou a fita ligando todas), luzes de verdade que iluminam a personagem e o mapa, o ruído de verdade (o campo que faz borboletas e faíscas dançarem), o giro em volta do centro (o buraco negro) e o vidro que entorta o fundo (calor, distorção). O vidro não aparece no VR.",
+    "Efeitos de partículas: os ParticleSystem dos pacotes do Unity e do VRChat (fogo, aura, faíscas, pegadas, confete) presos à personagem, num motor próprio. Importe em Personagem › Efeitos de partículas, escolha onde fica no corpo e ligue no menu de ações (B) › Efeitos; os de gesto saem com o punho (segure Z, ou feche a mão no VR). Numa sala, todos veem, e os mapas convertidos do Unity trazem as partículas deles.",
+    "Leitura: nos temas laranja (VLC Web) e rosa (Dreamcore), o texto dos botões principais ficou escuro (mais contraste); em japonês, os títulos quebram a linha entre as palavras.",
+    "Teclado: o Tab mostra onde está o foco; os menus do idioma e de você andam com as setas, a paleta de temas também, e o Esc fecha e volta ao botão. As janelas e as Opções do jogo prendem o Tab dentro delas, e o Enter num botão do jogo aperta o botão (antes abria o bate-papo).",
+    "No celular, os botões do site ficaram maiores para o dedo (pelo menos 40–44 px), como os do Estúdio de itens, do perfil e da sala.",
+    "Conversão: as quatro escolhas (avatar, mapa, roupa e PC → Meta Quest) ficam numa grade 2 × 2 e cabem inteiras na tela, também no celular.",
+    "Correções: trocar de personagem (ou de cenário) antes da anterior terminar de abrir fica com a última escolhida; fechar a aba sai da sala na hora (os outros não veem mais a personagem parada); com o site ou as Opções por cima do jogo, o W A S D não anda mais com a personagem e o Espaço volta a rolar a página; a prévia da Conversão não junta dois modelos um dentro do outro; entrar no VR de novo não duplica o raio das mãos; e o item de quem sai da sala não fica mais solto no cenário.",
+    "Mais leve: nas páginas do site (início, loja, perfil, salas) o jogo escondido por trás não fica mais desenhando 60 vezes por segundo, e o palco das personagens Live2D só anda com uma personagem aberta — menos bateria e menos calor no celular. No jogo e no VR, a física, a câmera e as mãos não criam mais objetos a cada quadro (menos travadinhas do coletor de memória).",
+    "PC → Meta Quest: na página Conversão, o novo botão deixa a sua personagem .vrm leve para o óculos, no padrão da classificação do VRChat para Quest. Escolha o nível (Excelente, Bom, Médio ou Ruim) e o tamanho das texturas: os triângulos são reduzidos sem estragar a forma, o rosto e as juntas, as malhas presas nos ossos viram uma, as texturas viram um atlas só e o balanço pode sair. Uma tabela mostra antes → depois; baixe o .vrm, salve como versão da personagem ou carregue o avatar. O resultado de \"converter avatar\" também tem \"Otimizar para Meta Quest\".",
+    "Meta Quest (VR): abra o site no navegador do óculos e aperte o botão VR no canto do jogo. A visão é 360° (a cabeça da personagem segue a sua), o tamanho vem da altura dos seus olhos, dar passos anda e se abaixar abaixa a personagem. Os controles — ou as suas mãos de verdade, com o rastreamento de mãos — levam as mãos e os dedos dela; o analógico anda e vira, A pula, X voa, o aperto pega e joga os objetos do mapa. Um painel na sua frente tem as expressões, as ações, o movimento, o bate-papo com teclado e as Opções. Na sala, todos veem os seus braços e mãos.",
     "Roupas no corpo: as roupas que vêm em outros arquivos do pacote (Conversão › \"Junto da personagem\") agora são vestidas no avatar pelos ossos — no tamanho, no lugar e na pose certos, mesmo em outra unidade (metros ou centímetros) ou de costas — e os pontos que entravam no corpo saem para fora. Antes elas podiam encolher ou ficar dentro do corpo. E no Editor de personagem, cada peça tem Tamanho e lugar: tamanho, folga (afasta do corpo), altura, frente/trás e lados, com a prévia na hora; vale no palco e na sala.",
     "Céu do Unity (skybox): solte o .unitypackage de um céu (o material com o shader \"Skybox/...\" e as texturas) ou use Cenário › Céu › Adicionar céu... — o shader do céu roda de verdade no navegador, animado, com os valores do material e as palavras-chave ligadas (como o Night Building: estrelas, aurora, prédios e lua). Os céus prontos do Unity também entram (6 Sided, Cubemap, Panoramic, Procedural), e uma foto 360° solta vira céu. Um mundo do Unity convertido traz o céu da cena (RenderSettings) dentro do .glb: abre com o mapa e, numa sala, todos veem. O tradutor de shaders aprendeu as contas de inteiros (os \"hash\" com ^ e 0xffffffff), as variáveis sem valor (zero, como no Direct3D) e a matriz 4×4 com um vetor de 3.",
     "Animações do VRChat e menu de ações: importe os pacotes de animação do VRChat (.unitypackage ou .anim — sentar, deitar, se abaixar, emotes) em Movimento › Pacotes de movimento. O WEBC converte os \"músculos\" do Unity para a sua personagem (o corpo desce, deita e gira de verdade, e o \"Mirror\" do Unity troca o lado) e lê o menu do pacote: os nomes, os ícones e a ordem. No jogo, aperte B (ou o botão do canto) para abrir o menu radial e escolher; andar tira a ação, e na sala os outros veem.",
@@ -525,6 +552,7 @@
   }
   function esconder() {
     if (!estado.raiz) return;
+    estado.trocando = null; // (uma página que ainda estava abrindo não aparece mais)
     if (estado.atual) { try { estado.atual.fechar(); } catch (e) { console.warn(e); } }
     estado.atual = null;
     estado.conteudo.replaceChildren();

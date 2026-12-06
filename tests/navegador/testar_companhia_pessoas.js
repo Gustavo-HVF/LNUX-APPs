@@ -196,7 +196,11 @@ const ok = (c, m) => { if (c) { passos++; console.log("  ✔ " + m); } else { er
       setTimeout(() => { m.teclas.delete("frente"); clearInterval(mirar); const depois = new THREE.Vector3(eu.x - ela.x, 0, eu.z - ela.z); ok({ passou: depois.dot(ir) > 0, d: depois.length(), minimo: m.raio + Math.max(0.12, r.altura * 0.16) }); }, 3500);
     }));
     ok(!contra.passou && contra.d >= contra.minimo - 0.05, `a Bia anda contra a Ana e para encostada, sem atravessar (${contra.d.toFixed(2)} m entre as duas)`);
-    await bia.ev(() => window.Companhia.sala.sair());
+    // a Bia recarrega a página (como fechar a aba): o aviso de saída vai com keepalive e a Ana a vê sair logo (antes o
+    // navegador cancelava o aviso e a Bia ficava parada na sala até o servidor desistir dela, aqui nos testes 240 s)
+    await bia.pagina.reload({ waitUntil: "commit" });
+    const biaSaiu = await ana.pagina.waitForFunction(() => window.Companhia.sala.remotos.size === 0 && /Bia Pessoas saiu/.test(document.querySelector("#mensagens").textContent), null, { timeout: 60000 }).then(() => true, () => false);
+    ok(biaSaiu, "a Bia recarrega a página (como fechar a aba) e a Ana vê que ela saiu logo, sem esperar o servidor desistir dela");
     await ana.ev(() => window.Companhia.sala.fechar());
     ok(await ana.ev(() => !document.querySelector(".privado-janela") && !document.querySelector(".pessoa-bolhas")), "ao sair da sala, as janelinhas e as bolinhas somem");
     ok(consola.length === 0, "sem erros no console" + (consola.length ? ": " + consola.slice(0, 3).join(" | ") : ""));

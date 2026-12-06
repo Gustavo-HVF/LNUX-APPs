@@ -42,6 +42,7 @@
     chat: '<svg viewBox="0 0 32 32" width="100%" height="100%" aria-hidden="true"><path fill="currentColor" d="M16 4C8.3 4 3 8.8 3 14.6c0 3.4 1.8 6.3 4.8 8.2L6 28.5l6.4-3.6c1.2.3 2.4.4 3.6.4 7.7 0 13-4.8 13-10.7S23.7 4 16 4Z"/></svg>',
     acoes: '<svg viewBox="0 0 32 32" width="100%" height="100%" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M16 2a14 14 0 1 0 0 28 14 14 0 1 0 0-28Zm0 8.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 1 0 0-11Z"/><path fill="none" stroke="var(--jogo-barra-fundo, #123)" stroke-width="1.6" d="M16 2v8.5M16 21.5V30M2 16h8.5M21.5 16H30"/></svg>',
     video: '<svg viewBox="0 0 32 32" width="100%" height="100%" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M11 3.5l5 5 6-6"/><rect x="3" y="9" width="26" height="17" rx="3.5" fill="currentColor"/><path fill="currentColor" d="M8 26h3l-1.2 3H7.6Zm13 0h3l.4 3h-2.2Z"/></svg>',
+    vr: '<svg viewBox="0 0 32 32" width="100%" height="100%" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M7 9h18a5 5 0 0 1 5 5v5.5a5 5 0 0 1-5 5h-4.2a3 3 0 0 1-2.6-1.6L17.3 21a1.5 1.5 0 0 0-2.6 0l-.9 1.9a3 3 0 0 1-2.6 1.6H7a5 5 0 0 1-5-5V14a5 5 0 0 1 5-5Zm2.5 5a2.8 2.8 0 1 0 0 5.6 2.8 2.8 0 0 0 0-5.6Zm13 0a2.8 2.8 0 1 0 0 5.6 2.8 2.8 0 0 0 0-5.6Z"/><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M9 9V6.5h14V9"/></svg>',
     fechar: '<svg viewBox="0 0 24 24" width="100%" height="100%" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" d="M6 6l12 12M18 6 6 18"/></svg>',
     voltar: '<svg viewBox="0 0 24 24" width="100%" height="100%" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" d="M15 5l-7 7 7 7"/></svg>',
     // os cartões da janela Opções
@@ -139,7 +140,11 @@
     const botaoChat = el("button", { type: "button", class: "jogo-canto-botao", id: "jogo-chat", title: "Bate-papo", "aria-label": "Bate-papo", "aria-expanded": "false", onclick: () => alternarChat() }, icone("chat"), contador);
     const botaoVideo = el("button", { type: "button", class: "jogo-canto-botao", id: "botao-video", title: "Vídeo na tela (YouTube, Vimeo, Twitch)", "aria-label": "Vídeo na tela", onclick: () => ctx.video() }, icone("video"));
     const botaoAcoes = el("button", { type: "button", class: "jogo-canto-botao", id: "jogo-acoes", title: "Ações: sentar, deitar, se abaixar, emotes (B)", "aria-label": "Menu de ações", "aria-keyshortcuts": "B", onclick: () => ctx.acoes && ctx.acoes() }, icone("acoes"));
-    const canto = el("div", { class: "jogo-canto", role: "toolbar", "aria-label": "Bate-papo, vídeo e ações" }, botaoChat, botaoVideo, botaoAcoes);
+    // o óculos de VR (Meta Quest e outros, pelo WebXR): o botão só aparece no navegador que tem VR (js/vr.js)
+    const botaoVR = el("button", { type: "button", class: "jogo-canto-botao", id: "jogo-vr", hidden: true, title: "Entrar no VR (óculos de realidade virtual)", "aria-label": "Entrar no VR", "aria-pressed": "false",
+      onclick: () => { if (C.vr) C.vr.alternar(); } }, icone("vr"));
+    if (C.vr) C.vr.suportado().then((sim) => { botaoVR.hidden = !sim; });
+    const canto = el("div", { class: "jogo-canto", role: "toolbar", "aria-label": "Bate-papo, vídeo e ações" }, botaoChat, botaoVideo, botaoAcoes, botaoVR);
     document.getElementById("palco-area").append(canto);
     // o item na mão (js/mochila.js): o nome e as teclas, em cima do canto
     const chipItem = el("button", { type: "button", class: "jogo-item-chip", id: "jogo-item", hidden: true, title: t("Itens"), onclick: () => abrirOpcoes("itens") });
@@ -174,10 +179,27 @@
     }
 
     // ── o ☰ e a janela Opções ──
-    const fecharOpcoes = () => { if (opcoes) { opcoes.remove(); opcoes = null; document.removeEventListener("keydown", teclaOpcoes, true); } };
+    let antesDasOpcoes = null; // quem tinha o foco antes de abrir (o ☰): volta para ele ao fechar
+    const fecharOpcoes = () => {
+      if (!opcoes) return;
+      opcoes.remove(); opcoes = null; document.removeEventListener("keydown", teclaOpcoes, true);
+      if (antesDasOpcoes && antesDasOpcoes.isConnected && antesDasOpcoes.focus) antesDasOpcoes.focus({ preventScroll: true });
+      antesDasOpcoes = null;
+    };
     let ultimaSecao = "personagem";
     function teclaOpcoes(e) {
-      if (e.key !== "Escape" || document.querySelector(".lnux-fundo-modal, .galeria-temas")) return;
+      if (document.querySelector(".lnux-fundo-modal, .galeria-temas")) return;
+      // Tab e Shift+Tab ficam dentro da janela Opções
+      if (e.key === "Tab" && opcoes) {
+        const focaveis = [...opcoes.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')].filter((x) => !x.disabled && x.offsetParent !== null);
+        if (!focaveis.length) return;
+        const primeiro = focaveis[0], ultimo = focaveis[focaveis.length - 1];
+        if (!opcoes.contains(document.activeElement)) { e.preventDefault(); primeiro.focus(); }
+        else if (e.shiftKey && document.activeElement === primeiro) { e.preventDefault(); ultimo.focus(); }
+        else if (!e.shiftKey && document.activeElement === ultimo) { e.preventDefault(); primeiro.focus(); }
+        return;
+      }
+      if (e.key !== "Escape") return;
       e.preventDefault(); e.stopPropagation();
       // no celular, dentro de uma categoria, o Esc volta aos quadrados; senão, fecha
       if (opcoes && opcoes.dataset.secao && celular()) abrirOpcoes("", { grade: true }); else fecharOpcoes();
@@ -189,6 +211,7 @@
     function abrirOpcoes(secao = "", { grade = false } = {}) {
       const novo = !opcoes;
       if (novo) {
+        antesDasOpcoes = document.activeElement && document.activeElement !== document.body ? document.activeElement : null;
         opcoes = el("div", { class: "jogo-opcoes-fundo", onclick: (e) => { if (e.target === opcoes) fecharOpcoes(); } });
         document.body.append(opcoes);
         document.addEventListener("keydown", teclaOpcoes, true);
@@ -372,7 +395,7 @@
           const mao = it.naMao();
           lista.replaceChildren(...(l.length ? l.map((x) => {
             const naMao = !!(mao && mao.reg.id === x.id);
-            const mini = x.miniatura instanceof Blob ? el("img", { class: "jogo-inv-mini", src: URL.createObjectURL(x.miniatura), alt: "" }) : el("span", { class: "jogo-inv-mini", html: ICONES.itens });
+            const mini = x.miniatura instanceof Blob ? el("img", { class: "jogo-inv-mini", src: URL.createObjectURL(x.miniatura), alt: "", onload: (e) => URL.revokeObjectURL(e.target.src), onerror: (e) => URL.revokeObjectURL(e.target.src) }) : el("span", { class: "jogo-inv-mini", html: ICONES.itens });
             return el("div", { class: "jogo-inv" + (naMao ? " na-mao" : ""), "data-item": x.id }, mini,
               el("span", { class: "jogo-inv-nome" }, el("b", { translate: "no" }, x.nome), el("span", { class: "fraco pequeno" }, x.origem === "loja" ? t("da loja") : t("criado por você"))),
               el("div", { class: "jogo-inv-botoes" },
@@ -416,7 +439,9 @@
       }
       const n = /^(Digit|Numpad)([1-9])$/.exec(e.code);
       if (n && !e.shiftKey) { e.preventDefault(); expressar(EXPRESSOES[+n[2] - 1].id); return; }
-      if (e.key === "Enter" && raiz.dataset.chat !== "aberto") { e.preventDefault(); alternarChat(true); }
+      // o Enter num botão com o foco (Tab) aperta o botão, não abre o bate-papo
+      const noBotao = !!(e.target && e.target.closest && e.target.closest("button, a[href], summary, [role=button], [role=menuitem], [role=switch], [role=option]"));
+      if (e.key === "Enter" && !noBotao && raiz.dataset.chat !== "aberto") { e.preventDefault(); alternarChat(true); }
       if (e.code === "KeyB" && !e.repeat && ctx.acoes) { e.preventDefault(); ctx.acoes(); }
     });
     document.getElementById("texto").addEventListener("keydown", (e) => { if (e.key === "Escape" && raiz.dataset.modo === "jogar") alternarChat(false); });

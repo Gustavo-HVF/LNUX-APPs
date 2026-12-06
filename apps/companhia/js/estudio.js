@@ -308,6 +308,7 @@
       const reg = (await C.mapas.lista()).find((x) => x.id === id), arquivos = reg && (await C.mapas.ler(id));
       if (!arquivos) { gravarPref("mapa", ""); if (avisar) LNUX.aviso("Esse cenário não está mais guardado.", "alerta"); return false; }
       const r = await p.mundo.abrirMapa(arquivos, reg);
+      if (!r) return false; // (outro cenário foi escolhido enquanto este abria)
       if (!reg.ajuste || !reg.ajuste.escala) { reg.ajuste = { ...p.mundo.info.ajuste }; await C.mapas.atualizar(reg); }
       gravarPref("mapa", id);
       if (avisar) LNUX.aviso(C.t("Cenário \"{nome}\": {n} triângulos, {x} × {z} m.", { nome: reg.nome, n: r.triangulos.toLocaleString(), x: r.tamanho[0], z: r.tamanho[2] }), "ok");

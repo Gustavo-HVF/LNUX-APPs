@@ -11,6 +11,8 @@
  * Um dos botões abre o painel (com o X para voltar): o arquivo, a resolução e o formato das texturas, a ajuda da IA
  * e, no avatar, os ossos e os shaders. Convertido, a prévia mostra o resultado e o painel diz o que foi feito, com
  * "Baixar" (.vrm ou .glb) e "Usar" (vira a personagem, ou vai para Movimento › Cenário).
+ * Os outros dois botões: "converter roupa" (js/conversor-roupa.js) e "PC → Meta Quest" (js/quest.js: deixa um .vrm leve
+ * para o óculos, com a tabela antes → depois da classificação do Quest).
  * Quem converte de verdade: js/avatar.js e js/conversor.js (pelo ctx que o app passa: converterAvatar, usarAvatar,
  * converterMapa, usarMapa, abrirShaders).
  *
@@ -26,6 +28,7 @@
     avatar: '<svg viewBox="0 0 64 64" fill="currentColor" aria-hidden="true"><circle cx="32" cy="9" r="7"/><path d="M22 19h20a4 4 0 0 1 4 4v19a2.5 2.5 0 0 1-5 0V26h-1v33a3 3 0 0 1-6 0V41h-4v18a3 3 0 0 1-6 0V26h-1v16a2.5 2.5 0 0 1-5 0V23a4 4 0 0 1 4-4Z"/></svg>',
     mapa: '<svg viewBox="0 0 64 64" fill="currentColor" aria-hidden="true"><path d="M32 6 4 30h8v26h14V40h12v16h14V30h8L46 18V8h-6v5Z"/></svg>',
     roupa: '<svg viewBox="0 0 64 64" fill="currentColor" aria-hidden="true"><path d="M23 6h18c0 5-4 9-9 9s-9-4-9-9Zm-4 1 4-1c1 7 5 12 9 12s8-5 9-12l4 1 15 9-6 13-7-4v34H17V24l-7 4-6-13Z"/></svg>',
+    quest: '<svg viewBox="0 0 64 64" fill="currentColor" aria-hidden="true"><path d="M12 18h40a8 8 0 0 1 8 8v14a8 8 0 0 1-8 8h-9a6 6 0 0 1-5-3l-3-5a3.5 3.5 0 0 0-6 0l-3 5a6 6 0 0 1-5 3h-9a8 8 0 0 1-8-8V26a8 8 0 0 1 8-8Zm4 9a6 6 0 1 0 0 12 6 6 0 0 0 0-12Zm32 0a6 6 0 1 0 0 12 6 6 0 0 0 0-12ZM20 10h24l3 6H17Z"/></svg>',
     fechar: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>',
   };
   const svg = (k) => { const s = el("span", { class: "conversao-icone" }); s.innerHTML = ICONES[k]; return s; };
@@ -77,21 +80,31 @@
       this.camera.aspect = w / h;
       this.camera.updateProjectionMatrix();
     }
+    /** Solta da placa de vídeo as malhas, os materiais e as texturas de um modelo. */
+    static soltar(obj) {
+      obj.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); for (const m of [].concat(o.material)) { for (const v of Object.values(m)) if (v && v.isTexture) v.dispose(); m.dispose(); } } });
+    }
+    /** Tira o modelo da prévia (e o que ainda estava abrindo não entra mais). */
     limpar() {
+      this.vez = (this.vez || 0) + 1;
       if (!this.objeto) return;
       this.cena.remove(this.objeto);
-      this.objeto.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); for (const m of [].concat(o.material)) { for (const v of Object.values(m)) if (v && v.isTexture) v.dispose(); m.dispose(); } } });
+      Previa.soltar(this.objeto);
       this.objeto = null; this.vrm = null; this.gltf = null;
     }
     /** Mostra um .vrm (vrm: true) ou um .glb. */
     async mostrar(blob, { vrm = false } = {}) {
+      // cada pedido tem a sua vez: se outro começou (ou a prévia foi limpa ou fechada) enquanto este abria, este é
+      // jogado fora (antes, dois pedidos seguidos deixavam o primeiro modelo para sempre na cena, um dentro do outro)
+      const vez = (this.vez = (this.vez || 0) + 1);
       await C.prepararVRM();
       const T = window.THREE, V = window.CompanhiaVRM;
-      this.limpar();
       const carregador = vrm ? new V.GLTFLoader() : C.carregadorGLTF();
       if (vrm) carregador.register((p) => new V.VRMLoaderPlugin(p));
       let gltf;
       try { gltf = await carregador.parseAsync(await blob.arrayBuffer(), ""); } finally { if (carregador.soltar) carregador.soltar(); }
+      if (vez !== this.vez || this.fechado) { Previa.soltar(gltf.scene); return false; }
+      this.limpar();
       const obj = gltf.scene;
       this.gltf = gltf;
       if (vrm && gltf.userData.vrm) { this.vrm = gltf.userData.vrm; if (this.vrm.meta && this.vrm.meta.metaVersion === "0") obj.rotation.y = Math.PI; }
@@ -109,6 +122,7 @@
       this.camera.near = Math.max(0.01, this.raio / 2000);
       this.camera.far = this.raio * 50;
       this.camera.updateProjectionMatrix();
+      return true;
     }
     fechar() { this.fechado = true; this.observador.disconnect(); this.limpar(); this.render.dispose(); }
   }
@@ -130,7 +144,123 @@
       lado.replaceChildren(
         el("button", { type: "button", class: "conversao-escolha", "data-tipo": "avatar", onclick: () => painel("avatar") }, svg("avatar"), el("span", {}, t("converter avatar"))),
         el("button", { type: "button", class: "conversao-escolha", "data-tipo": "mapa", onclick: () => painel("mapa") }, svg("mapa"), el("span", {}, t("converter mapa"))),
-        ctx.vestirRoupa ? el("button", { type: "button", class: "conversao-escolha", "data-tipo": "roupa", onclick: () => painelRoupa() }, svg("roupa"), el("span", {}, t("converter roupa"))) : null);
+        ctx.vestirRoupa ? el("button", { type: "button", class: "conversao-escolha", "data-tipo": "roupa", onclick: () => painelRoupa() }, svg("roupa"), el("span", {}, t("converter roupa"))) : null,
+        C.quest ? el("button", { type: "button", class: "conversao-escolha", "data-tipo": "quest", onclick: () => painelQuest() }, svg("quest"), el("span", {}, t("PC → Meta Quest"))) : null);
+    }
+
+    /**
+     * O painel PC → META QUEST (js/quest.js): a personagem (ou um .vrm), o nível que se quer na classificação do Quest,
+     * o tamanho das texturas, juntar os materiais e tirar o balanço; otimizado, a prévia e a tabela antes → depois,
+     * com "Baixar .vrm", "Salvar como versão da personagem" e "Carregar o avatar".
+     */
+    function painelQuest(vindo) {
+      let fonte = vindo || null, resultado = null; // fonte: {nome, blob, id?}
+      const nomeArq = el("span", { class: "conversao-arquivo-nome" }, vindo ? vindo.nome : t("Nenhum arquivo escolhido"));
+      const selPersonagem = el("select", { class: "lnux-selecao", id: "quest-personagem", "aria-label": t("Personagem") }, el("option", { value: "" }, t("Carregando...")));
+      const nivel = el("select", { class: "lnux-selecao", id: "quest-nivel", "aria-label": t("Nível no Quest") },
+        [[7500, "Excelente (até 7.500 triângulos)"], [10000, "Bom (até 10.000 triângulos)"], [15000, "Médio (até 15.000 triângulos)"], [20000, "Ruim (até 20.000 triângulos)"], [0, "Só texturas e materiais"]]
+          .map(([v, r]) => el("option", { value: v, selected: v === 10000 }, t(r))));
+      const textura = el("select", { class: "lnux-selecao", id: "quest-textura", "aria-label": t("Texturas") },
+        [[512, "512 px (mais leve)"], [1024, "1024 px (recomendado)"], [2048, "2048 px (mais nítido)"]].map(([v, r]) => el("option", { value: v, selected: v === 1024 }, t(r))));
+      const atlas = el("input", { type: "checkbox", id: "quest-atlas", checked: true });
+      const semBalanco = el("input", { type: "checkbox", id: "quest-balanco" });
+      const otimizar = el("button", { type: "button", class: "lnux-botao primario conversao-converter", id: "quest-otimizar", disabled: !vindo, onclick: () => fazer().catch((e) => { LNUX.erro(e); otimizar.disabled = false; }) }, t("Otimizar para o Quest"));
+      const medidas = el("div", { class: "quest-medidas" });
+      const area = el("div", { class: "conversao-resultado", hidden: true });
+      const atualizar = () => { otimizar.disabled = !fonte; };
+      const usarFonte = async (f) => {
+        fonte = f; resultado = null; area.hidden = true;
+        nomeArq.textContent = f.nome;
+        atualizar();
+        vazio.hidden = true;
+        await previa.mostrar(f.blob, { vrm: true });
+        const m = await C.quest.medir(f.blob);
+        if (fonte !== f) return; // (escolheu outra enquanto esta abria)
+        medidas.replaceChildren(el("p", {}, t("Agora: {nivel} no Quest ({tri} triângulos, {mat} materiais, {mb} MB de texturas).",
+          { nivel: C.quest.nomeDoNivel(m.classificacao.geral), tri: m.triangulos.toLocaleString(), mat: m.materiais, mb: m.texturasMB })));
+      };
+      if (ctx.personagensVRM) ctx.personagensVRM().then((lista) => {
+        selPersonagem.replaceChildren(el("option", { value: "" }, lista.length ? t("(escolha)") : t("Nenhuma personagem .vrm")), ...lista.map((p) => el("option", { value: p.id }, p.nome)));
+        const atual = lista.find((p) => p.atual);
+        if (atual && !fonte) { selPersonagem.value = atual.id; selPersonagem.dispatchEvent(new Event("change")); } // (já abre com a personagem de agora)
+      }).catch(LNUX.erro);
+      selPersonagem.addEventListener("change", async () => {
+        if (!selPersonagem.value) return;
+        try {
+          const p = await ctx.lerPersonagem(selPersonagem.value);
+          const v = p.roupas.find((r) => r.id === p.roupaAtual) || p.roupas[0];
+          await usarFonte({ nome: p.nome, blob: v.blob, id: p.id });
+        } catch (e) { LNUX.erro(e); }
+      });
+      const definir = async (l) => { const a = l[0]; if (!/\.(vrm|glb)$/i.test(a.nome)) { LNUX.aviso(t("Escolha um .vrm (converta o avatar antes, em \"converter avatar\")."), "erro"); return; } selPersonagem.value = ""; await usarFonte({ nome: LNUX.nomeSemExtensao(a.nome), blob: await a.blob() }); };
+      painelAtual = { definirArquivos: (l) => definir(l).catch(LNUX.erro) };
+      const escolher = el("button", { type: "button", class: "lnux-botao", id: "quest-escolher", onclick: async () => {
+        const a = await LNUX.arquivos.abrir({ titulo: t("Avatar .vrm para otimizar"), aceitar: ".vrm,.glb" });
+        if (a && a.length) await definir(a);
+      } }, t("Escolher arquivo .vrm..."));
+      lado.replaceChildren(el("div", { class: "conversao-painel", "data-tipo": "quest" },
+        el("header", { class: "conversao-painel-topo" }, svg("quest"), el("h2", {}, t("PC → Meta Quest")),
+          el("button", { type: "button", class: "conversao-fechar", "aria-label": t("Fechar"), title: t("Fechar"), onclick: () => { previa.limpar(); vazio.hidden = false; inicio(); } }, svg("fechar"))),
+        el("p", { class: "quest-explica" }, t("Deixa o avatar leve para o óculos: menos triângulos, os materiais juntos numa textura só e texturas menores. Sai um .vrm para usar no WEBC no Quest (pelo navegador do óculos) ou levar ao Unity com o UniVRM.")),
+        el("div", { class: "conversao-linhas" },
+          el("label", { class: "conversao-linha" }, el("span", { class: "conversao-rotulo" }, t("Personagem")), selPersonagem),
+          el("div", { class: "conversao-linha" }, el("span", { class: "conversao-rotulo" }, t("Ou um arquivo")), el("div", { class: "conversao-arquivo" }, escolher, nomeArq)),
+          medidas,
+          el("label", { class: "conversao-linha" }, el("span", { class: "conversao-rotulo" }, t("Nível no Quest")), nivel),
+          el("label", { class: "conversao-linha" }, el("span", { class: "conversao-rotulo" }, t("Texturas")), textura),
+          el("label", { class: "conversao-linha conversao-alternar" }, atlas, el("span", {}, el("b", {}, t("Juntar malhas e materiais (atlas)")), el("small", {}, t("As malhas presas nos ossos viram uma, as texturas viram uma só e as partes com o mesmo tipo de material viram uma (menos desenhos por quadro).")))),
+          el("label", { class: "conversao-linha conversao-alternar" }, semBalanco, el("span", {}, el("b", {}, t("Tirar o balanço")), el("small", {}, t("Sem os spring bones do cabelo e da roupa (o Quest conta cada um)."))))),
+        otimizar, area));
+      caixa.ondragover = (e) => { e.preventDefault(); caixa.classList.add("soltando"); };
+      caixa.ondragleave = () => caixa.classList.remove("soltando");
+      caixa.ondrop = (e) => { e.preventDefault(); caixa.classList.remove("soltando"); const fs = [...(e.dataTransfer.files || [])].map((f) => ({ nome: f.name, blob: async () => f })); if (fs.length) definir(fs).catch(LNUX.erro); };
+      if (vindo) usarFonte(vindo).catch(LNUX.erro);
+
+      async function fazer() {
+        otimizar.disabled = true;
+        const prog = el("p", { class: "ia-resultado testando" }, t("Lendo o avatar..."));
+        area.replaceChildren(prog); area.hidden = false;
+        const de = fonte;
+        const r = await C.quest.otimizar(de.blob, { triangulos: +nivel.value, textura: +textura.value, atlas: atlas.checked, semBalanco: semBalanco.checked }, (s) => { prog.textContent = s; });
+        if (fonte !== de) return; // escolheu outro avatar enquanto otimizava: este resultado não vale mais
+        resultado = r;
+        await previa.mostrar(resultado.vrm, { vrm: true });
+        mostrar();
+        otimizar.disabled = false;
+      }
+      function mostrar() {
+        const { antes, depois } = resultado, N = C.quest.nomeDoNivel;
+        const chip = (n) => el("span", { class: "quest-nivel", "data-nivel": n, translate: "no" }, N(n));
+        const linha = (rotulo, k, fmt = (x) => x.toLocaleString()) => el("tr", {}, el("th", {}, rotulo),
+          el("td", {}, fmt(antes[k]), " ", chip(antes.classificacao.itens[k])), el("td", {}, fmt(depois[k]), " ", chip(depois.classificacao.itens[k])));
+        const nome = `${fonte.nome} (Quest)`;
+        area.replaceChildren(...[
+          el("h3", {}, t("No Quest: {antes} → {depois}", { antes: N(antes.classificacao.geral), depois: N(depois.classificacao.geral) })),
+          el("table", { class: "quest-tabela" },
+            el("thead", {}, el("tr", {}, el("th", {}, ""), el("th", {}, t("Antes")), el("th", {}, t("Depois")))),
+            el("tbody", {},
+              linha(t("Triângulos"), "triangulos"),
+              linha(t("Materiais"), "materiais"),
+              linha(t("Malhas"), "malhas"),
+              linha(t("Ossos"), "ossos"),
+              linha(t("Balanço"), "balanco"),
+              linha(t("Texturas (MB no óculos)"), "texturasMB", (x) => x.toLocaleString()))),
+          el("ul", { class: "conversao-resumo" }, el("li", {}, t("Arquivo: {a} → {b}", { a: LNUX.bytes(fonte.blob.size), b: LNUX.bytes(resultado.vrm.size) })),
+            depois.classificacao.itens.malhas > 1 ? el("li", {}, t("Para chegar a Bom, as malhas separadas precisam virar uma (no Blender ou no Unity).")) : null),
+          resultado.avisos.length ? el("div", { class: "conversao-avisos" }, resultado.avisos.map((a) => el("p", {}, a))) : null,
+          el("div", { class: "conversao-acoes" },
+            el("button", { type: "button", class: "lnux-botao", id: "quest-baixar", onclick: () => LNUX.arquivos.salvar(resultado.vrm, nome + ".vrm", { titulo: t("Salvar o avatar para o Quest (.vrm)") }).catch(LNUX.erro) }, t("Baixar .vrm")),
+            fonte.id && ctx.vestirRoupa ? el("button", { type: "button", class: "lnux-botao", id: "quest-versao", onclick: async () => {
+              try { await ctx.vestirRoupa(fonte.id, resultado.vrm, "Meta Quest"); LNUX.aviso(t("A versão \"Meta Quest\" de {nome} foi salva (troque no Editor de personagem).", { nome: fonte.nome }), "ok"); }
+              catch (e) { LNUX.erro(e); }
+            } }, t("Salvar como versão da personagem")) : null,
+            el("button", { type: "button", class: "lnux-botao primario", id: "quest-usar", onclick: async () => {
+              try { await ctx.usarAvatar(new Map([[nome + ".vrm", resultado.vrm]])); LNUX.aviso(t("{nome} virou a sua personagem.", { nome }), "ok"); }
+              catch (e) { LNUX.erro(e); }
+            } }, t("Carregar o avatar"))),
+          el("p", { class: "quest-explica" }, t("Para o VRChat no Quest, o avatar ainda precisa ser enviado pelo Unity (o VRChat só aceita os pacotes que o Unity gera): importe este .vrm com o UniVRM e envie para Android."))].filter(Boolean));
+        area.hidden = false;
+      }
     }
 
     /**
@@ -204,9 +334,12 @@
         mostrarAjuste();
         converter.disabled = false;
       }
+      let geracao = 0;
       async function gerar() {
-        const textura = selTextura.value ? arquivos.get(selTextura.value) : null;
-        resultado = await C.roupa.vestir(roupa, avatar, ajuste, { textura, maior: +resolucao.value, balanco: balanco.checked });
+        const minha = ++geracao, textura = selTextura.value ? arquivos.get(selTextura.value) : null;
+        const r = await C.roupa.vestir(roupa, avatar, ajuste, { textura, maior: +resolucao.value, balanco: balanco.checked });
+        if (minha !== geracao) return; // mexeu no ajuste de novo enquanto vestia: vale a mais nova
+        resultado = r;
         vazio.hidden = true;
         await previa.mostrar(resultado.vrm, { vrm: true });
       }
@@ -333,6 +466,7 @@
           el("div", { class: "conversao-acoes" },
             el("button", { type: "button", class: "lnux-botao", id: "conversao-baixar", onclick: () => LNUX.arquivos.salvar(vrm, nomeVrm, { titulo: t("Salvar o avatar convertido (.vrm)") }).catch(LNUX.erro) }, t("Baixar .vrm")),
             res.refazerOssos ? el("button", { type: "button", class: "lnux-botao", onclick: async () => { const de = await res.refazerOssos(); if (de) await mostrarAvatar(de); } }, t("Escolher os ossos...")) : null,
+            C.quest ? el("button", { type: "button", class: "lnux-botao", id: "conversao-quest", onclick: () => painelQuest({ nome: nomeVrm.replace(/\.vrm$/i, ""), blob: vrm }) }, t("Otimizar para Meta Quest")) : null,
             el("button", { type: "button", class: "lnux-botao primario", id: "conversao-usar", onclick: async () => {
               try { await ctx.usarAvatar(res.saida); LNUX.aviso(t("{nome} virou a sua personagem (Personagem › Editor de personagem para trocar as versões).", { nome: nomeVrm.replace(/\.vrm$/i, "") }), "ok"); }
               catch (e) { LNUX.erro(e); }
@@ -342,7 +476,7 @@
       async function mostrarMapa(r) {
         vazio.hidden = true;
         await previa.mostrar(r.glb);
-        resultado.replaceChildren(
+        resultado.replaceChildren(...[
           el("h3", {}, t("Mapa convertido: {nome}", { nome: r.nome })),
           lista([t("Convertido {como}", { como: t(r.como || "") }), r.triangulos ? t("{tam} · {tri} triângulos", { tam: LNUX.bytes(r.glb.size), tri: r.triangulos.toLocaleString() }) : LNUX.bytes(r.glb.size)]),
           avisos(r.avisos),
@@ -353,7 +487,7 @@
                 const u = await ctx.usarMapa(r);
                 LNUX.aviso(u.aberto ? t("\"{nome}\" é o cenário agora (e fica em Movimento › Cenário).", { nome: r.nome }) : t("\"{nome}\" foi para Movimento › Cenário: abra uma personagem VRoid para andar nele.", { nome: r.nome }), "ok");
               } catch (e) { LNUX.erro(e); }
-            } }, t("Usar como cenário"))));
+            } }, t("Usar como cenário")))].filter(Boolean));
         resultado.hidden = false;
       }
     }
@@ -362,6 +496,9 @@
     if (tipo === "roupa" && ctx.vestirRoupa) {
       painelRoupa();
       if (iniciais && iniciais.length && painelAtual) painelAtual.definirArquivos(iniciais);
+    } else if (tipo === "quest" && C.quest) {
+      painelQuest();
+      if (iniciais && iniciais.length && painelAtual) painelAtual.definirArquivos(iniciais.slice(0, 1));
     } else if (tipo === "avatar" || tipo === "mapa") {
       painel(tipo);
       if (iniciais && iniciais.length && painelAtual) painelAtual.definirArquivos(tipo === "avatar" ? iniciais.slice(0, 1) : iniciais); // (vindos de Importar ou de soltar no palco)

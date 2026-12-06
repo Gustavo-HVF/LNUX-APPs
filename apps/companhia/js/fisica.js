@@ -28,10 +28,18 @@
       this.corpos = [];        // [{id, obj, raio, centro (no objeto), vel, giro (vel. angular), massa, ...}]
       this.porId = new Map();
       this.segurando = null;   // o corpo na minha mão
+      this.maoVR = null;       // no VR, a mão que pega: {pos (Vector3 do mundo), vel} (js/vr.js)
       this.apertouEm = 0;      // quando o E foi apertado (segurar para jogar)
       this.meus = new Map();   // id → até quando eu mando nesse corpo (ms)
       this.remotos = new Map(); // id → {quem, ate, alvo: {p, q, v}}
       this._v = null;
+      this._t = null;          // os temporários do quadro (sem criar Vector3 a cada quadro)
+    }
+    /** Os vetores reutilizados a cada quadro (criados na primeira vez, depois do three.js carregar). */
+    temp() {
+      const T = window.THREE;
+      return this._t || (this._t = { a: new T.Vector3(), b: new T.Vector3(), n: new T.Vector3(), tang: new T.Vector3(), mao: new T.Vector3(), c0: new T.Vector3(),
+        perto: { point: new T.Vector3(), distance: 0 }, vivos: [] });
     }
     /** Acha os corpos do mapa (na ordem do arquivo: o id é o mesmo em todos os aparelhos da sala). */
     carregar(mapa) {
@@ -93,9 +101,9 @@
 
     passo(dt) {
       if (!this.corpos.length || dt <= 0) return;
-      const T = window.THREE, agora = performance.now(), h = Math.min(dt, 0.05) / SUBPASSOS;
+      const agora = performance.now(), h = Math.min(dt, 0.05) / SUBPASSOS, tmp = this.temp();
       const colisor = this.mundo.colisor, bvh = colisor && colisor.geometry.boundsTree, pessoas = this.pessoas();
-      const centro = this._v, perto = { point: new T.Vector3(), distance: 0 };
+      const centro = this._v, perto = tmp.perto;
       // o que está na minha mão segue a mão
       if (this.segurando) this.seguirMao(this.segurando, dt);
       for (const c of this.corpos) {
@@ -128,7 +136,7 @@
             if (vn < 0) {
               c.vel.addScaledVector(n, -(1 + (Math.abs(vn) > 0.6 ? c.quique : 0)) * vn);
               // atrito: freia o deslizar no contato
-              const tang = c.vel.clone().addScaledVector(n, -c.vel.dot(n));
+              const tang = tmp.tang.copy(c.vel).addScaledVector(n, -c.vel.dot(n));
               c.vel.addScaledVector(tang, -Math.min(1, c.atrito * (c.tipo === "esfera" ? 1.2 : 12) * h));
             }
             if (n.y > 0.5) noChao = true;
@@ -176,8 +184,9 @@
       if (p.eu) this.meus.set(c.id, performance.now() + 2500); // eu mexi: eu mando onde ele está, por um tempo
     }
     colidirEntreSi() {
-      const T = window.THREE, a = new T.Vector3(), b = new T.Vector3(), n = new T.Vector3();
-      const vivos = this.corpos.filter((c) => !c.dormindo || c === this.segurando);
+      const tmp = this.temp(), a = tmp.a, b = tmp.b, n = tmp.n, vivos = tmp.vivos;
+      vivos.length = 0;
+      for (const c of this.corpos) if (!c.dormindo || c === this.segurando) vivos.push(c);
       for (const c1 of vivos) {
         this.centroDe(c1, a);
         for (const c2 of this.corpos) {
@@ -203,11 +212,11 @@
     // ── pegar, levar e soltar ─────────────────────────────────────────
     /** O pegável mais perto da minha mão (ou do peito), até ALCANCE_PEGAR, ou null. */
     maisPerto() {
-      const m = this.mundo, T = window.THREE;
+      const m = this.mundo, tmp = this.temp();
       if (!m.palco.vrm) return null;
-      const mao = m.palco.nos && m.palco.nos.rightHand ? m.palco.nos.rightHand.getWorldPosition(new T.Vector3()) : m.palco.raiz.position.clone().add(new T.Vector3(0, m.altura * 0.6, 0));
+      const mao = this.maoVR ? tmp.mao.copy(this.maoVR.pos) : m.palco.nos && m.palco.nos.rightHand ? m.palco.nos.rightHand.getWorldPosition(tmp.mao) : tmp.mao.copy(m.palco.raiz.position).setY(m.palco.raiz.position.y + m.altura * 0.6);
       let melhor = null, dist = ALCANCE_PEGAR * (m.altura / 1.6);
-      const c0 = new T.Vector3();
+      const c0 = tmp.c0;
       for (const c of this.corpos) {
         if (!c.pegavel || c === this.segurando) continue;
         const r = this.remotos.get(c.id);
@@ -229,10 +238,18 @@
       this.mundo.palco.emit("fisica-pegou", { nome: c.obj.name });
       return "pegou";
     }
-    soltar(forca = 0) {
+    soltar(forca = 0, velocidade = null) {
       const c = this.segurando, m = this.mundo;
       if (!c) return;
       this.segurando = null;
+      if (velocidade) { // no VR: sai com a velocidade da mão (soltar com a mão andando joga)
+        c.vel.copy(velocidade);
+        if (velocidade.length() > 2) c.giro.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(4);
+        c.solto = true; c.dormindo = false;
+        this.meus.set(c.id, performance.now() + 3000);
+        m.palco.emit("fisica-soltou", { nome: c.obj.name });
+        return;
+      }
       const T = window.THREE, dir = new T.Vector3(-Math.sin(m.cam.giro), 0, -Math.cos(m.cam.giro));
       if (m.cam && typeof m.cam.altura === "number") dir.y = Math.sin(-m.cam.altura * 0.5) * 0.6 + (forca > 0 ? 0.25 : 0);
       dir.normalize();
@@ -246,6 +263,13 @@
     /** Na mão: um pouco à frente da mão direita (ou do peito), virado para onde a pessoa olha. */
     seguirMao(c, dt) {
       const m = this.mundo, T = window.THREE;
+      if (this.maoVR) { // no VR: na mão que pegou, virando com ela
+        const centro = this.centroDe(c, new T.Vector3()), antes = centro.clone(), k = 1 - Math.exp(-dt * 30);
+        centro.lerp(this.maoVR.pos, k);
+        c.vel.copy(centro).sub(antes).multiplyScalar(1 / Math.max(1e-3, dt));
+        this.porCentro(c, centro);
+        return;
+      }
       const alvo = m.palco.nos && m.palco.nos.rightHand ? m.palco.nos.rightHand.getWorldPosition(new T.Vector3()) : m.palco.raiz.position.clone().add(new T.Vector3(0, m.altura * 0.6, 0));
       alvo.add(new T.Vector3(Math.sin(m.rumo), 0, Math.cos(m.rumo)).multiplyScalar(c.raio + 0.08));
       const centro = this.centroDe(c, new T.Vector3()), k = 1 - Math.exp(-dt * 25);

@@ -270,6 +270,17 @@ function lerEmail(bruto) {
     await ana.pagina.click('.lnux-dialogo footer button:text-is("Fechar")').catch(() => {});
     await ana.pagina.click(".lnux-marca");
     await ana.pagina.waitForSelector(".webc-na-sala:not([hidden]) #webc-voltar-sala", { timeout: 10000 });
+    // com o site por cima, as teclas são do site: o W não anda com a personagem na sala e o Espaço não é engolido
+    const antesW = await ana.ev(() => window.Companhia.palco.raiz.position.toArray());
+    await ana.pagina.keyboard.down("w"); await ana.pagina.waitForTimeout(900); await ana.pagina.keyboard.up("w");
+    const noSite = await ana.ev((a) => {
+      const e = new KeyboardEvent("keydown", { code: "Space", key: " ", bubbles: true, cancelable: true });
+      document.body.dispatchEvent(e);
+      window.dispatchEvent(new KeyboardEvent("keyup", { code: "Space", key: " " }));
+      const p = window.Companhia.palco.raiz.position;
+      return { andou: Math.hypot(p.x - a[0], p.z - a[2]), espaco: e.defaultPrevented };
+    }, antesW);
+    ok(noSite.andou < 0.01 && !noSite.espaco, `com o site aberto por cima da sala, o W não anda com a personagem (${noSite.andou.toFixed(2)} m) e o Espaço fica para a página`);
     await ana.pagina.click("#webc-voltar-sala");
     await ana.pagina.waitForFunction(() => !C.webc.visivel, null, { timeout: 10000 });
     ok(true, "dentro da sala, o logo do WEBC leva ao site, e \"Voltar à sala\" volta ao jogo");

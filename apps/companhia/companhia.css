@@ -612,7 +612,7 @@
   .webc-painel-titulo { border-right-width: 4px; padding-right: 10px; }
   .webc-busca { min-width: 0; flex: 1 1 140px; }
   .webc-grade { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
-  .webc-conteudo .loja.em-pagina { border-radius: 28px 28px 0 0; }
+  .webc-conteudo .loja.em-pagina, .webc-conteudo .webc-painel { border-radius: 28px 28px 0 0; }
 }
 
 /* ── o perfil ── */
@@ -797,7 +797,8 @@
 :root:not([data-modo="jogar"]) .jogo-canto { display: none; }
 .jogo-canto-botao { position: relative; width: calc(56px * var(--webc-escala)); height: calc(52px * var(--webc-escala)); background: none; border: 0; color: inherit; padding: 2px; cursor: pointer; border-radius: 14px; transition: transform .15s; }
 .jogo-canto-botao:hover, .jogo-canto-botao:focus-visible { transform: translateY(-2px); outline: none; background: color-mix(in srgb, var(--jogo-barra-texto) 12%, transparent); }
-.jogo-canto-botao[aria-expanded="true"] { color: var(--jogo-icone); }
+.jogo-canto-botao[aria-expanded="true"], .jogo-canto-botao[aria-pressed="true"] { color: var(--jogo-icone); }
+.jogo-canto-botao[hidden] { display: none; }
 .jogo-nao-lidas { position: absolute; top: -4px; right: -2px; min-width: 22px; height: 22px; padding: 0 5px; border-radius: 11px; background: var(--jogo-icone); color: #fff; font-size: 12px; font-weight: 800; display: grid; place-items: center; box-shadow: 0 0 0 3px var(--jogo-barra); }
 .jogo-nao-lidas[hidden] { display: none; }
 /* o direcional e os botões de andar ficam acima da barra de expressões */
@@ -1174,7 +1175,9 @@ html[data-reduzir] .webc-bolha, html[data-reduzir] .webc-bolha-texto, html[data-
 @container (max-width: 210px) { .webc-item-numeros .webc-baixados { display: none; } }
 
 /* ── Estúdio de itens (a página CRIAR) ── */
-.estudio-itens .webc-painel-topo { flex-wrap: wrap; }
+/* o mesmo respiro e os mesmos cantos da loja e da sala (antes o título encostava na borda e o canto cortava o "CRIAR") */
+.estudio-itens { padding: clamp(16px, 2.6vw, 44px); padding-bottom: 60px; }
+.estudio-itens .webc-painel-topo { flex-wrap: wrap; padding-bottom: 18px !important; }
 .estudio-nome { min-width: 0; flex: 0 1 280px; font: inherit; font-size: 1.3rem; font-weight: 700; padding: 6px 12px; border-radius: 12px; border: 2px solid transparent; background: var(--hover); color: var(--text); }
 .estudio-nome:focus { outline: none; border-color: var(--text); }
 .estudio-aviso { margin: 0 0 14px; padding: 10px 14px; border-radius: 12px; background: var(--hover); }
@@ -1298,6 +1301,19 @@ html[data-webc="site"] .mira-item { display: none; }
 .conversao-avisos p { margin: 2px 0; }
 .conversao-acoes { display: flex; flex-wrap: wrap; gap: 8px; }
 .conversao.soltando .conversao-previa { box-shadow: inset 0 0 0 4px #fff; }
+/* PC → Meta Quest (js/quest.js) */
+.quest-explica { margin: 0; font-size: .9rem; opacity: .8; }
+.quest-medidas:empty { display: none; }
+.quest-medidas p { margin: 0; padding: 0 6px; font-size: .9rem; }
+.quest-tabela { width: 100%; border-collapse: collapse; font-size: .92rem; }
+.quest-tabela th, .quest-tabela td { padding: 5px 6px; text-align: left; border-bottom: 1px solid rgba(0, 0, 0, .08); }
+.quest-tabela thead th { font-size: .8rem; opacity: .7; }
+.quest-nivel { display: inline-block; padding: 1px 8px; border-radius: 99px; font-size: .75rem; font-weight: 700; color: #fff; background: #777; white-space: nowrap; }
+.quest-nivel[data-nivel="0"] { background: #1f9d55; }
+.quest-nivel[data-nivel="1"] { background: #3b82f6; }
+.quest-nivel[data-nivel="2"] { background: #d97706; }
+.quest-nivel[data-nivel="3"] { background: #dc2626; }
+.quest-nivel[data-nivel="4"] { background: #7f1d1d; }
 @media (max-width: 860px) {
   .conversao-corpo { grid-template-columns: minmax(0, 1fr); }
   .conversao-previa { min-height: 300px; border-radius: 32px; }
@@ -1492,6 +1508,14 @@ button.selo-ia.ligada::before { content: ""; display: inline-block; width: 7px; 
 .conversao-lado > .conversao-escolha .conversao-icone { inset: 16% 0 26%; }
 .conversao-lado > .conversao-escolha > span:last-child { align-self: end; margin-bottom: 14px; }
 .conversao-lado > .conversao-escolha { place-items: end center; }
+/* quatro escolhas (avatar, mapa, roupa, PC → Meta Quest): uma grade 2 × 2, para caberem todas na tela (1280 × 900) e no celular */
+.conversao-lado:has(> .conversao-escolha:nth-child(4)) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-content: stretch; }
+.conversao-lado:has(> .conversao-escolha:nth-child(4)) > .conversao-escolha { min-height: clamp(150px, 26vh, 260px); border-radius: 36px; padding: 0 12px; font-size: clamp(1rem, 1.35vw, 1.3rem); text-align: center; }
+.conversao-lado:has(> .conversao-escolha:nth-child(4)) > .conversao-escolha .conversao-icone { inset: 14% 0 34%; }
+@media (max-width: 860px) {
+  .conversao-lado:has(> .conversao-escolha:nth-child(4)) { gap: 12px; }
+  .conversao-lado:has(> .conversao-escolha:nth-child(4)) > .conversao-escolha { min-height: 150px; border-radius: 30px; }
+}
 .roupa-deslizante input[type="range"] { width: 100%; accent-color: var(--destaque, #3f4ff5); }
 .roupa-valor { font-weight: 400; opacity: .7; }
 .conversao-resultado[data-refazendo] #roupa-baixar, .conversao-resultado[data-refazendo] #roupa-vestir { opacity: .5; pointer-events: none; }
@@ -1529,3 +1553,34 @@ button.selo-ia.ligada::before { content: ""; display: inline-block; width: 7px; 
 @keyframes radial-entra { from { opacity: 0; transform: scale(.94); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .menu-radial { animation: none; } }
 :root[data-reduzir] .menu-radial { animation: none; }
+
+/* ── toque (celular e tablet): alvos de pelo menos ~44 px para o dedo (os botões pequenos do LNUX têm 24–30 px) ── */
+@media (pointer: coarse) {
+  .webc .lnux-botao, .lnux-dialogo .lnux-botao { height: 44px; }
+  .webc .lnux-botao.icone, .lnux-dialogo .lnux-botao.icone { width: 44px; }
+  .webc .lnux-botao.pequeno { height: 40px; }
+  .webc .lnux-botao.pequeno.icone { width: 40px; }
+  .webc .lnux-selecao, .lnux-dialogo .lnux-selecao, .webc .lnux-entrada, .lnux-dialogo .lnux-entrada { min-height: 44px; }
+  .webc input[type="checkbox"], .lnux-dialogo input[type="checkbox"] { width: 22px; height: 22px; flex-shrink: 0; }
+  .webc-logo { min-width: 44px; min-height: 44px; align-items: center; justify-content: center; }
+  .estudio-ferramentas > button, .estudio-seg button { min-height: 40px; min-width: 40px; }
+  .estudio-parte-acoes button { width: 36px; height: 36px; }
+  .estudio-num input { min-height: 36px; }
+  .ia-link { display: inline-block; padding: 10px 0; }
+}
+
+/* ── o foco do teclado (Tab) sempre visível: muitos botões tiravam o contorno e só subiam um pouco no :focus-visible ── */
+html :is(.webc-cartao, .webc-quadrado, .webc-ia-faixa, .conversao-escolha, .conversao-fechar, .webc-item, .cartao-loja, .webc-icone, .webc-logo, .webc-eu, .webc-nav button,
+  .webc-menu button, .tema-opcao, .novidades-sala, .webc-widget-botao, .webc-widget-linha, .webc-widget-mais, .webc-filtro, .webc-chip, .webc-curtir, .privado-botao, .privado-quem,
+  .jogo-menu-botao, .jogo-canto-botao, .jogo-opcao, .jogo-item, .jogo-opcoes-fechar, .jogo-opcoes-voltar, .estudio-parte, .estudio-ferramentas > button, .estudio-seg button):focus-visible {
+  outline: 3px solid var(--destaque, var(--accent, #3f4ff5)); outline-offset: 3px;
+}
+html :is(.webc-menu button, .jogo-opcao, .jogo-item, .webc-widget-linha):focus-visible { outline-offset: -3px; }
+
+/* ── contraste: nos temas de destaque claro (laranja do VLC Web, rosa do Dreamcore) o texto branco nos botões
+   principais ficava abaixo de 3:1; com o texto escuro passa de 8:1 ── */
+:root:is([data-skin="default"], [data-skin="light"], [data-skin="dreamcore"]) { --accent-text: #1a1206; }
+
+/* ── japonês: quebrar a linha entre as palavras (キャラクターエデ／ィター ficava partido no meio) ── */
+html:lang(ja) :is(h1, h2, h3, .webc-painel-titulo, .webc-cartao-titulo, .webc-quadrado-texto b, .conversao-vazio b, .ia-status-titulo, .conversao-escolha > span:last-child) { word-break: auto-phrase; overflow-wrap: anywhere; }
+@media (max-width: 600px) { html:lang(ja) .webc-painel-titulo { font-size: clamp(1.6rem, 7.2vw, 2.2rem); } }

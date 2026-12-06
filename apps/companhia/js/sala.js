@@ -39,7 +39,7 @@
    * sala para sempre); sinal: o AbortSignal da vez na sala (sair cancela o que ainda estava a caminho). Quem desistiu
    * recebe um erro com .cancelado (e .saiu, se foi porque a pessoa saiu da sala).
    */
-  async function pedir(metodo, rota, { json, corpo, como = "json", chave, base = "/api/sala", tempo = 0, sinal = null } = {}) {
+  async function pedir(metodo, rota, { json, corpo, como = "json", chave, base = "/api/sala", tempo = 0, sinal = null, keepalive = false } = {}) {
     const cabecalhos = {};
     if (json !== undefined) cabecalhos["Content-Type"] = "application/json";
     if (chave) cabecalhos["X-Sala-Chave"] = chave;
@@ -53,7 +53,7 @@
       { cancelado: true, saiu: !!(sinal && sinal.aborted) });
     try {
       let r;
-      try { r = await fetch(base + (rota ? "/" + rota : ""), { method: metodo, headers: cabecalhos, body: json !== undefined ? JSON.stringify(json) : corpo, signal: controle.signal }); }
+      try { r = await fetch(base + (rota ? "/" + rota : ""), { method: metodo, headers: cabecalhos, body: json !== undefined ? JSON.stringify(json) : corpo, signal: controle.signal, keepalive }); }
       catch (e) {
         if (controle.signal.aborted) throw cancelado();
         throw new Error("O servidor da sala não respondeu. O link ainda vale? (quem criou a sala precisa estar com ela aberta)");
@@ -234,6 +234,11 @@
       this.aparencia = null;     // {ajuste, ocultas, texturas: {peça: Blob}}: como ela deixou a personagem
       this.aparenciaVersao = 0;
       this.texturas = new Map(); // n → Blob (as texturas dela que já baixei)
+      this.efeitosVersao = 0;    // os efeitos de partículas dela (js/efeitos-particulas.js): a descrição chega uma vez por versão
+      this.efeitosDefs = new Map(); // id → {reg, def, materiais, texturas}
+      this.efeitosLigados = [];  // os que ela está usando agora (do estado)
+      this.efeitosPunho = false;
+      this.efeitosVivos = null;
       this.video = null;         // o vídeo que ela pôs na tela: {url, modo, pos, rumo, tamanho, inicio, pausado, n, desvio} (js/video.js mostra)
       this.videoVersao = 0;
       this.pose = {};
@@ -283,6 +288,9 @@
       if ((j.aparencia || 0) !== this.aparenciaVersao) { this.aparenciaVersao = j.aparencia || 0; this.buscarAparencia(); }
       if ((j.video || 0) !== this.videoVersao) { this.videoVersao = j.video || 0; this.buscarVideo(); }
       if ((j.item || 0) !== this.itemVersao) { this.itemVersao = j.item || 0; this.buscarItem(); }
+      if ((j.efeitos || 0) !== this.efeitosVersao) { this.efeitosVersao = j.efeitos || 0; this.buscarEfeitos(); }
+      this.efeitosLigados = Array.isArray(e.ef) ? e.ef.slice(0, 8).map(String) : [];
+      this.efeitosPunho = !!e.pu;
       this.itemEstado = e.it && typeof e.it === "object" ? e.it : null;
       this.conta = j.conta || null;
     }
@@ -302,7 +310,8 @@
       try {
         const blob = await pedir("GET", `${this.sala.codigo}/item/${this.id}?v=${versao}`, { como: "blob", sinal: this.sala.sinal() });
         const { def, malhas, animacoes } = await C.abrirItem(blob);
-        if (versao !== this.itemVersao) return;
+        // (trocou de item, ou a pessoa saiu da sala enquanto o item chegava: senão ele ficaria solto no cenário)
+        if (versao !== this.itemVersao || !this.grupo.parent) return;
         if (this.item) this.item.descartar();
         this.itemNos = null;
         const palco = this.sala.palco;
@@ -335,6 +344,36 @@
       if (!e.s) it.soltarUso();
       else if (u.length >= 4) it.mira = new window.THREE.Vector3(u[1], u[2], u[3]);
       it.atualizar(dt);
+    }
+    /** Os efeitos de partículas dela: a descrição (com as texturas pequenas), uma vez por versão. */
+    async buscarEfeitos() {
+      const versao = this.efeitosVersao;
+      if (!versao || !C.efeitosParticulas) return;
+      try {
+        const json = await pedir("GET", `${this.sala.codigo}/efeitos/${this.id}?v=${versao}`, { tempo: ESPERA.pequeno, sinal: this.sala.sinal() });
+        const defs = await C.efeitosParticulas.deSala(json);
+        if (versao !== this.efeitosVersao || !this.grupo.parent) return;
+        this.efeitosDefs = defs;
+        this.efeitosChave = null; // (confere de novo o que está ligado)
+      } catch (e) { if (!e.saiu) console.warn("sala: os efeitos de " + this.nome + " não chegaram", e); }
+    }
+    /** Os efeitos que ela ligou, no corpo dela. */
+    atualizarEfeitos(dt) {
+      if (!C.efeitosParticulas) return;
+      const palco = this.sala.palco;
+      if (!this.efeitosVivos) {
+        if (!this.efeitosLigados.length) return;
+        const av = () => this.avatar;
+        this.efeitosVivos = new C.efeitosParticulas.Vivos({ cena: palco.cena, limite: 1500,
+          alvo: () => (av() ? { nos: av().nos, v0: !!av().v0, raiz: this.grupo } : null),
+          chao: (x, y, z) => (palco.efeitos && palco.efeitos.chao ? palco.efeitos.chao(x, y, z) : 0),
+          carregar: async (id) => { const d = this.efeitosDefs.get(id); if (!d) throw new Error("efeito ainda não chegou"); return d; } });
+      }
+      const ligados = this.avatar ? this.efeitosLigados.filter((id) => this.efeitosDefs.has(id)) : [];
+      const chaveAgora = ligados.join(",") + "|" + this.efeitosDefs.size;
+      if (chaveAgora !== this.efeitosChave) { this.efeitosChave = chaveAgora; this.efeitosVivos.definir(ligados); }
+      this.efeitosVivos.punho = this.efeitosPunho;
+      this.efeitosVivos.atualizar(dt);
     }
     async buscarAparencia() {
       const versao = this.aparenciaVersao;
@@ -462,9 +501,11 @@
       }
       av.vrm.update(dt);
       this.atualizarItem(dt);
+      this.atualizarEfeitos(dt);
     }
     descartar() {
       if (this.item) { this.item.descartar(); this.item = null; }
+      if (this.efeitosVivos) { this.efeitosVivos.descartar(); this.efeitosVivos = null; }
       this.trocarAvatar(null);
       soltarPlaca(this.rotulo);
       soltarPlaca(this.balao);
@@ -589,7 +630,7 @@
           const glb = await pedir("GET", `${codigo}/mapa?v=${info.mapa.arquivo || info.mapa.versao}`, { como: "blob" });
           aoProgresso("Abrindo o cenário...");
           await mundo.abrirMapa(new Map([["sala.glb", glb]]), { nome: info.mapa.nome, principal: "sala.glb", ajuste: { ...(info.mapa.ajuste || {}) } });
-        } else if (mundo.mapa) mundo.tirarMapa();
+        } else mundo.tirarMapa(); // (também cancela um cenário que ainda estava abrindo)
       } catch (e) {
         pedir("POST", `${codigo}/sair`, { json: { id: eu.id, segredo: eu.segredo } }).catch(() => {});
         throw e;
@@ -604,6 +645,8 @@
       if (avatar) pedir("PUT", `${codigo}/avatar?id=${eu.id}&segredo=${eu.segredo}`, { corpo: avatar, sinal: this.sinal() }).catch((e) => { if (!e.saiu) console.warn("sala: o avatar não subiu", e); });
       this.avatarEnviado = avatar || null;
       this.aparenciaEnviada = "";
+      this.efeitosEnviados = new Set(); // os ids dos efeitos que a sala já tem a descrição
+      this.enviandoEfeitos = false;
       this.texturasEnviadas = new Map(); // Blob → n
       this.ultimaAparencia = 0;
       // cada um nasce um pouco para o lado, para não ficar um dentro do outro
@@ -628,6 +671,8 @@
       if (it) e.it = it; // o item na mão (js/mochila.js)
       const fis = m.fisica && m.fisica.paraSala();
       if (fis) e.fis = fis; // os objetos do mapa que eu peguei ou mexi (js/fisica.js)
+      const ef = p.efeitos && p.vrm ? p.efeitos.ativos : [];
+      if (ef.length) { e.ef = ef.slice(0, 8); if (p.efeitos.punho) e.pu = 1; } // os efeitos de partículas ligados (js/efeitos-particulas.js)
       if (m.olharCabeca) e.o = arred(m.olharCabeca); // em primeira pessoa: a cabeça abaixa e levanta com o olhar
       const rd = m.ragdoll;
       if (rd && (rd.ativo || rd.saida > 0)) {
@@ -652,6 +697,7 @@
         const h = an.nos.hips.position;
         e.qd = [an.noLugar ? 0 : arred(h.x), arred(h.y), an.noLugar ? 0 : arred(h.z)];
         e.ac = String(an.info.nome || "").slice(0, 60);
+        this.poseDoVR(e);
         return e;
       }
       const cap = this.captura;
@@ -661,7 +707,30 @@
         const rosto = p.rastreado && p.rastreado.rosto;
         if (rosto) { e.rosto = {}; for (const n of PRESETS_ROSTO) if (rosto.expr[n] > 0.03) e.rosto[n] = Math.round(rosto.expr[n] * 100) / 100; }
       }
+      this.poseDoVR(e);
       return e;
+    }
+    /**
+     * No VR (js/vr.js): a cabeça, os braços, as mãos e os dedos vão na pose (sem as minhas correções de osso, que os
+     * outros já aplicam); abaixada, vão as pernas e o quanto o quadril desceu.
+     */
+    poseDoVR(e) {
+      const p = this.palco, vr = p.vr;
+      if (!vr || !vr.ativo || !p.vrm) return;
+      e.pose = e.pose || {};
+      const q = (this._qvr = this._qvr || new window.THREE.Quaternion()), qi = (this._qvri = this._qvri || new window.THREE.Quaternion());
+      const nomes = vr.ossosParaSala();
+      for (const n of nomes) {
+        if (!p.pose[n] || !p.nos[n]) continue;
+        q.copy(p.pose[n]);
+        const aj = p.ajusteQ && p.ajusteQ.get(n);
+        if (aj) q.premultiply(qi.copy(aj).invert());
+        e.pose[n] = [arred(q.x), arred(q.y), arred(q.z), arred(q.w)];
+      }
+      if (vr.abaixou && !e.qd) {
+        const a = (p.alturaQuadril || 1) * ((p.vrm.scene && p.vrm.scene.scale.y) || 1);
+        e.qd = [0, arred(-vr.queda / a), 0];
+      }
     }
     /** Manda o que mudou na minha aparência: a roupa (o .vrm), as texturas novas e o ajuste/as peças escondidas. */
     async enviarAparencia() {
@@ -703,9 +772,23 @@
       catch (e) { if (!e.saiu) console.warn("sala: o item não subiu", e); }
       finally { if (vez === this.vez) this.enviandoItem = false; }
     }
+    /** Os efeitos que liguei vão para a sala (a descrição de cada um, uma vez; os outros baixam quando a versão muda). */
+    async enviarEfeitos() {
+      const p = this.palco, ativos = p && p.efeitos && p.vrm ? p.efeitos.ativos : [];
+      if (!this.dentro || this.enviandoEfeitos || !C.efeitosParticulas || ativos.every((id) => this.efeitosEnviados.has(id))) return;
+      const { codigo, eu, vez } = this;
+      this.enviandoEfeitos = true;
+      try {
+        const ids = [...new Set([...this.efeitosEnviados, ...ativos])].slice(-12);
+        const corpo = JSON.stringify(await C.efeitosParticulas.paraSala(ids));
+        await pedir("PUT", `${codigo}/efeitos?id=${eu.id}&segredo=${eu.segredo}`, { corpo, tempo: ESPERA.pequeno, sinal: this.sinal() });
+        if (vez === this.vez) this.efeitosEnviados = new Set(ids);
+      } catch (e) { if (!e.saiu) console.warn("sala: os efeitos não subiram", e); }
+      finally { if (vez === this.vez) this.enviandoEfeitos = false; }
+    }
     async trocar() {
       if (!this.dentro || this.ocupado) return;
-      if (performance.now() - this.ultimaAparencia > 1000) { this.ultimaAparencia = performance.now(); this.enviarAparencia(); this.enviarItem(); }
+      if (performance.now() - this.ultimaAparencia > 1000) { this.ultimaAparencia = performance.now(); this.enviarAparencia(); this.enviarItem(); this.enviarEfeitos(); }
       const { vez, eu, codigo } = this;
       this.ocupado = true;
       try {
@@ -758,8 +841,9 @@
       } finally { this.trocandoMapa = false; }
     }
     async trocarMapaAgora() {
-      const info = await Sala.consultar(this.codigo), mundo = this.palco.mundo;
-      if (!this.dentro) return;
+      const vez = this.vez, codigo = this.codigo;
+      const info = await pedir("GET", codigo, { tempo: ESPERA.pequeno, sinal: this.sinal() }), mundo = this.palco.mundo;
+      if (!this.dentro || vez !== this.vez) return; // saiu (ou já está em outra sala): o cenário daquela não vale mais
       this.info = info;
       if (!info.mapa) { this.mapaArquivo = 0; mundo.tirarMapa(); return; }
       const arquivo = info.mapa.arquivo || info.mapa.versao;
@@ -770,8 +854,8 @@
         this.aoMudar();
         return;
       }
-      const glb = await pedir("GET", `${this.codigo}/mapa?v=${arquivo}`, { como: "blob", sinal: this.sinal() });
-      if (!this.dentro) return;
+      const glb = await pedir("GET", `${codigo}/mapa?v=${arquivo}`, { como: "blob", sinal: this.sinal() });
+      if (!this.dentro || vez !== this.vez) return;
       await mundo.abrirMapa(new Map([["sala.glb", glb]]), { nome: info.mapa.nome, principal: "sala.glb", ajuste: { ...(info.mapa.ajuste || {}) } });
       this.mapaArquivo = arquivo;
       this.aoMensagem({ sistema: true, texto: C.t("O cenário da sala agora é \"{nome}\".", { nome: info.mapa.nome }) });
@@ -854,7 +938,9 @@
       this.receberPrivado({}); // os chats privados fecham
       for (const r of this.remotos.values()) r.descartar();
       this.remotos.clear();
-      if (codigo && eu && !caiu) pedir("POST", `${codigo}/sair`, { json: { id: eu.id, segredo: eu.segredo } }).catch(() => {});
+      // keepalive: o aviso de saída chega mesmo quando a pessoa fecha a aba (antes o navegador cancelava o pedido e os
+      // outros viam a personagem parada na sala até o servidor desistir dela)
+      if (codigo && eu && !caiu) pedir("POST", `${codigo}/sair`, { json: { id: eu.id, segredo: eu.segredo }, keepalive: true }).catch(() => {});
       this.aoMudar();
     }
     /** Fecha a sala para todos (só quem criou). */

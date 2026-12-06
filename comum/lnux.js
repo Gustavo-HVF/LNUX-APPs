@@ -356,6 +356,15 @@
       const abertas = document.querySelectorAll(".lnux-fundo-modal");
       if (abertas[abertas.length - 1] !== fundo) return;
       if (e.key === "Escape") { e.stopPropagation(); e.preventDefault(); fechar(null); }
+      // Tab e Shift+Tab ficam dentro da janela (não vão para a página atrás dela)
+      if (e.key === "Tab") {
+        const focaveis = [...caixa.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')].filter((x) => !x.disabled && x.offsetParent !== null);
+        if (!focaveis.length) return;
+        const primeiro = focaveis[0], ultimo = focaveis[focaveis.length - 1];
+        if (!caixa.contains(document.activeElement)) { e.preventDefault(); primeiro.focus(); }
+        else if (e.shiftKey && document.activeElement === primeiro) { e.preventDefault(); ultimo.focus(); }
+        else if (!e.shiftKey && document.activeElement === ultimo) { e.preventDefault(); primeiro.focus(); }
+      }
       // Enter aperta o botão principal, a não ser num campo que trata o próprio Enter (data-enter-proprio)
       if (e.key === "Enter" && e.target.tagName !== "TEXTAREA" && e.target.tagName !== "BUTTON" && !(e.target.closest && e.target.closest("[data-enter-proprio]"))) {
         const principal = caixa.querySelector("footer .primario");

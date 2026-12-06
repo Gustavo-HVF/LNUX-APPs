@@ -195,6 +195,10 @@ Com a personagem, a tela é só o jogo (`js/jogo.js`):
   fica em `js/textos.js` (cada texto em português → inglês e japonês); `js/idiomas.js` traduz sozinho o que aparece
   na tela (textos, `placeholder`, `title`, `aria-label`) e deixa como está o que as pessoas escrevem (nomes, bios,
   mensagens). Os e-mails do código também saem no idioma da pessoa.
+- **Teclado e toque**: o **Tab** mostra sempre onde está o foco (um anel da cor de destaque); os menus do alto (idioma
+  e você) andam com as **setas**, a paleta de temas também, e o **Esc** fecha e volta ao botão. As janelas e as Opções
+  do jogo prendem o Tab dentro delas; no jogo, o **Enter** num botão com o foco aperta o botão (sem foco, abre o
+  bate-papo). No celular (tela de toque), os botões ficam com pelo menos 40–44 px para o dedo.
 - **Endereços**: `#modo=jogar` (sem a tela de entrar, para quem já tem o nome ou a conta), `#pagina=loja|sala|perfil|novidades` (abre direto na página),
   `#sala=código` (o link de uma sala) e `#modo=conversa` (o chat bot).
 
@@ -503,8 +507,8 @@ VTube Studio). Quando o nome parece roupa (clothe, outfit, hat...), elas também
 
 Todo avatar ou mapa de outro programa passa por **um lugar só**: a página **Conversão** (o quadrado *Conversão* no
 início do site; no modo conversa, *Personagem › Conversão*, que abre a mesma página numa janela). Ela tem a **prévia
-3D** (à esquerda: arraste para girar, a rodinha aproxima) e, à direita, **converter avatar**, **converter mapa**
-e **converter roupa** (mais abaixo). Cada um abre um painel (o X volta) com:
+3D** (à esquerda: arraste para girar, a rodinha aproxima) e, à direita, numa grade 2 × 2, **converter avatar**,
+**converter mapa**, **converter roupa** e **PC → Meta Quest** (mais abaixo). Cada um abre um painel (o X volta) com:
 
 - o **arquivo** (escolher, ou soltar na página);
 - a **resolução das texturas** (512, 1024, 2048 ou 4096 px) e o **formato** (automático — JPG nas fotos, PNG onde há
@@ -557,6 +561,35 @@ resolução e o **balanço**. **Vestir e converter** mostra a personagem vestida
   acrescentada ao arquivo, e o resto — o esqueleto de pessoa, as expressões, os materiais e o balanço que já tinha —
   fica igual. **Baixar .vrm** entrega a personagem vestida; **Vestir na personagem** guarda como uma **versão** nova
   dela ("Creme + Streamer Tail"), já em uso, e as peças aparecem no Editor de personagem.
+
+### PC → Meta Quest
+
+O quarto botão da Conversão, **PC → Meta Quest**, deixa uma personagem `.vrm` leve para o óculos — no padrão da
+classificação do VRChat para Quest (*Excellent*, *Good*, *Medium*, *Poor*, *Very Poor*). Escolha a **personagem** (as
+guardadas; a de agora já vem escolhida) **ou um arquivo** `.vrm`; o painel mostra como ela está agora. O resultado de
+**converter avatar** também tem o botão **Otimizar para Meta Quest**, que traz o avatar convertido direto para cá.
+
+- **Nível no Quest**: Excelente (até 7.500 triângulos), **Bom** (até 10.000, o padrão), Médio (15.000), Ruim (20.000)
+  ou só texturas e materiais. Os triângulos são reduzidos pelo erro quadrático (QEM): cada ponto que sai vai para cima
+  de um vizinho, então os pesos dos ossos, as formas do rosto e as texturas continuam certos; nas costuras de textura
+  os dois lados vão juntos; as bordas, o rosto (os pontos que as expressões mexem) e as juntas entre ossos saem por
+  último, e nenhum triângulo vira do avesso.
+- **Texturas**: 512, 1024 (o padrão) ou 2048 px; JPG onde não há transparência. Os mapas que o Quest não usa (relevo,
+  matcap, borda, oclusão) saem.
+- **Juntar malhas e materiais (atlas)**: as malhas presas nos ossos viram uma só (uma pele com os ossos de todas; as
+  formas do rosto uma depois da outra, e as expressões passam a apontar para a malha nova); as texturas de cada tipo
+  de material (opaco, recortado, transparente) viram um atlas, com a cor do material já aplicada (e a da sombra do
+  MToon num segundo atlas); as partes com o mesmo material viram uma. O que repete a textura (coordenadas fora de 0–1,
+  animação de textura) e as malhas que aparecem diferente em primeira pessoa ficam separados.
+- **Tirar o balanço**: tira os *spring bones* (o Quest conta cada um).
+
+O resultado é uma tabela **antes → depois** (triângulos, materiais, malhas, ossos, balanço e a memória das texturas no
+óculos, cada um com o nível) e **Baixar .vrm**, **Salvar como versão da personagem** (a versão "… + Meta Quest", para
+trocar no Editor de personagem) ou **Carregar o avatar**. O esqueleto de pessoa, as expressões, o olhar e o resto do
+VRM (0.x ou 1.0) continuam no arquivo. Ele serve para jogar o WEBC **no Meta Quest** (pelo navegador do óculos, veja
+"Óculos de VR") e para levar ao **Unity** com o UniVRM. Para o **VRChat no Quest**, o envio continua sendo pelo Unity
+(o VRChat só aceita os pacotes que o próprio Unity gera para Android); este `.vrm` já chega lá leve. Arquivos com as
+malhas comprimidas (Draco, Meshopt) precisam ser salvos sem compressão antes.
 
 ## Avatares do Unity e do VRChat (.unitypackage, .fbx)
 
@@ -748,6 +781,47 @@ sentada ou deitada. Numa **sala**, os outros veem a ação (vai a pose da anima�
 Não convertidos: os alvos de IK das mãos e dos pés gravados no clip (o resultado é o dos músculos, que na maioria
 das animações já é o mesmo), as animações comprimidas pelo Unity e os `.anim` binários (só os em texto, o padrão).
 
+### Efeitos de partículas (ParticleSystem do Unity)
+
+Fogo, aura, faíscas, pegadas, confete: os efeitos dos pacotes do Unity e do VRChat (`.unitypackage`, ZIP/.7z/.rar
+com eles, ou o `.prefab` com os `.mat` e as imagens) viram efeitos presos à personagem. Importe em
+*Personagem › Efeitos de partículas...* (ou solte o pacote na janela). Cada prefab com partículas vira um efeito;
+ligue ali ou no **menu de ações** (tecla **B**) › **Efeitos**. Numa **sala**, todos veem: vai a descrição do efeito
+(com as texturas pequenas) uma vez, e depois só quais estão ligados.
+
+- **Onde fica no corpo**: pés (no chão), quadril, peito, cabeça, boca, mãos ou pés, com um palpite pelo nome
+  (o lança-chamas na boca, as pegadas "L"/"R" nos pés). Num osso, o meio dos emissores vai para o osso (os prefabs
+  costumam vir montados na raiz do avatar deles).
+- **Punho**: se o pacote liga o efeito com o gesto da mão (as camadas Gesture do Animator: `GestureLeft`/
+  `GestureRight` = 1), ele só solta partículas com a mão fechada: segure **Z**, ou feche a mão no VR.
+- **Os de uma vez só** (nenhum sistema repete, como as pegadas): no VRChat uma animação liga a cada passo; aqui
+  tocam de novo cada vez que o lugar anda um passo.
+- **Mapas**: as cenas do Unity convertidas levam os ParticleSystem no `.glb` (extras `webc.particulas`); o mundo
+  toca as partículas do mapa.
+
+O motor (`js/particulas.js`) é nosso, feito com instâncias do three.js: duração, repetir, atraso, pré-aquecer,
+espaço local ou do mundo, escala (hierarquia, local), vida, velocidade, tamanho (3D), giro, cor, gravidade, máximo;
+emissão por segundo, por distância e rajadas (ciclos, intervalo, chance); formas (esfera, meia esfera, cone, cone
+com volume, caixa, círculo, borda); velocidade, força e limite de velocidade ao longo da vida, cor, tamanho e giro
+ao longo da vida, orbital e radial (girar em volta do centro, afastar ou aproximar); o ruído de verdade (um campo
+3D com oitavas, frequência, rolagem, amortecer, eixos separados, e o quanto mexe a posição, o giro e o tamanho); colisão com o chão do mapa (ou com os planos do prefab), com quique;
+sub-emissores (nascer, colisão, morte); folha de quadros (texture sheet); desenho virado para a câmera, esticado,
+deitado, em pé e de malha (as malhas prontas do Unity). As curvas e os degradês do Unity (constante, curva, entre
+duas, aleatório) são lidos como no Unity. As misturas vêm do shader: os embutidos pelo número e o `_Mode`, os
+antigos de partícula (`_TintColor`, dobrado), os do pacote pela linha `Blend`, e, se o shader não veio, o
+`_SrcBlend`/`_DstBlend` do material; uma máscara sem alfa (fundo preto) usa a luz como alfa.
+
+- **Rastros (Trails)**: um rastro atrás de cada partícula, ou uma **fita** (Ribbon) ligando as partículas pela
+  ordem em que nasceram (várias fitas, se o módulo pedir); a vida, a distância mínima entre os pontos, a largura e a
+  cor ao longo do rastro, a largura pelo tamanho, herdar a cor, e a textura esticada ou repetida. O material do rastro
+  é o segundo do renderer; sem o primeiro, só o rastro aparece.
+- **Luzes (Lights)**: o módulo Lights acende luzes de verdade (do three.js) nas partículas, com a cor, o alcance e
+  a força do Light do prefab (multiplicados pela cor, pelo tamanho e pelo alfa da partícula, se o módulo pedir).
+  A cena tem um conjunto fixo de luzes (6; 2 no celular e no Quest), emprestadas a até 3 por sistema, para o shader
+  não recompilar.
+- **Vidro (GrabPass)**: os shaders que entortam o fundo (calor, buraco negro, água) copiam a tela e desenham a cópia
+  deslocada pela textura normal (ou de ruído) do material, ou como uma lente, se não houver textura.
+
 ### Cenário e andar
 
 (No jogo: dentro de uma sala o cenário é o da sala; trocar de personagem lá dentro mantém o cenário — antes, voltava o
@@ -797,6 +871,38 @@ personagem; em **Andar pelo cenário** ela anda por ele:
 - Andar tem um movimento próprio (andar, correr, pular); os movimentos de um pacote podem ficar no lugar.
   A captura pela câmera funciona junto: você anda com as teclas e os braços e o rosto seguem a câmera.
 - Rosto / Busto / Corpo voltam ao retrato.
+
+### Óculos de VR (Meta Quest)
+
+O jogo também roda **dentro de um óculos de realidade virtual** (Meta Quest 2, 3, 3S e Pro, e outros com WebXR).
+Abra o site no **navegador do próprio óculos**; dentro do jogo aparece o botão **VR** no canto (ele só aparece
+quando o navegador tem realidade virtual). O site precisa estar em `https://` (ou em `localhost`): o navegador só
+libera o VR em páginas seguras.
+
+- **Visão 360°**: você olha para qualquer lado e a cabeça da personagem segue a sua (a câmera fica nos olhos dela;
+  a cabeça some só para você, como na primeira pessoa). Virando muito a cabeça, ou andando, o corpo vira junto.
+- **Seu tamanho**: a altura dos seus olhos vira a altura dos olhos da personagem (uma personagem pequena vê o mundo
+  de baixo). Jogando sentado, use *Movimento › Recalibrar a altura* em pé uma vez, ou sentado para ficar assim.
+- **Andar de verdade**: dar passos pela sala anda com a personagem (as paredes do mapa seguram); **se abaixar**
+  abaixa a personagem, com as pernas dobrando e os pés no chão.
+- **As mãos**: os controles levam as mãos da personagem (os braços dobram sozinhos, com o cotovelo para baixo); o
+  gatilho fecha o indicador, o aperto (grip) fecha os outros dedos e encostar o polegar nos botões abaixa o
+  polegar. Com o **rastreamento de mãos** do Quest (sem controle), as mãos e os dedos seguem os seus de verdade, e
+  a pinça (polegar no indicador) aperta os botões e pega as coisas.
+- **Controles**: analógico esquerdo anda (para onde a cabeça olha, ou para onde a mão esquerda aponta: *Movimento*)
+  e, apertado, liga o correr; o direito vira 30°, 45° ou suave (voando: para cima sobe, para baixo desce);
+  **A** pula, **X** voa (quem pode voar na sala), **B** abre as ações, **Y** abre o painel. O **aperto** pega um
+  objeto com física do mapa perto da mão; soltar com a mão andando joga. Com um item na mão, o gatilho usa o item.
+- **O painel** (na sua frente, apontando com o raio da mão e apertando o gatilho): *Expressões* (as 9 do jogo),
+  *Ações* (os movimentos dos seus pacotes, como sentar e dançar), *Movimento* (voar, correr sempre, pular, cair como
+  boneco de pano, o jeito de virar e de andar, recalibrar a altura), *Bate-papo* (as últimas mensagens e um
+  teclado: *Enviar* manda para a sala, ou para a personagem no chat bot), *Opções* (os itens da janela Opções;
+  um que abre uma janela da página fecha o VR, para a janela aparecer) e *Sair do VR*.
+- **Na sala**, os outros veem a sua cabeça, os braços, as mãos e os dedos se mexendo (e você abaixada), mesmo sem
+  óculos.
+
+Sem óculos, dá para ver a ideia no computador com uma extensão que imita o WebXR (como a *Immersive Web
+Emulator*). O teste `companhia_vr` usa um óculos de mentira.
 
 ### O céu (skybox do Unity)
 
@@ -1128,6 +1234,10 @@ js/captura.js      captura de movimento: câmera → MediaPipe (num Worker) → 
 js/movimentos.js   pacotes de movimento: .vrma, .fbx, .bvh, .glb, .anim e .unitypackage viram movimentos que servem em qualquer personagem
 js/animacao-unity.js  o conversor das animações Humanoid do Unity/VRChat (músculos → ossos do VRM) e a leitura do menu do VRChat
 js/menu-radial.js  o menu radial de ações (tecla B): as animações convertidas para usar no jogo
+js/particulas.js   as partículas do Unity: o leitor dos ParticleSystem (prefab e cena) e o motor (instâncias do three.js)
+js/efeitos-particulas.js  os efeitos de partículas: importar, guardar, onde fica no corpo, punho, ligar e mandar para a sala
+js/vr.js           o óculos de VR (WebXR, Meta Quest): cabeça 360°, tamanho pela altura, andar e se abaixar de verdade,
+                   mãos e dedos (controles ou mãos de verdade, braços pela IK), os botões e o painel de dentro
 js/gltf.js         o carregador de glTF dos mapas (Draco, Meshopt e o material specular/glossiness das exportações antigas)
 js/mundo.js        cenário (mapas), colisão, andar (W A S D, Espaço), voar (V), onde nascer, câmera em terceira pessoa e controles de toque
 js/luzes.js        as luzes do mapa (do arquivo, as que brilham, pelo nome, as suas), as mais perto acesas e a luz calculada por raios
@@ -1143,6 +1253,7 @@ js/sete-z.js       ler .7z (7-Zip) no navegador: LZMA2, LZMA, Copy, Deflate, BCJ
 js/rar.js          ler .rar (RAR5 e RAR4) sem compressão, no navegador
 js/efeitos.js      os efeitos de shader no Editor (desenho, contorno, látex, cristal, fantasma, olhos, neon)
 js/conversor-roupa.js  o conversor de roupas: vestir uma roupa ou um acessório num .vrm (ossos ligados, balanço)
+js/quest.js        o conversor PC → Meta Quest: a classificação do Quest, juntar malhas, atlas, reduzir triângulos (QEM)
 js/pagina-ia.js    a página IA: a IA ligada e conectar uma (o Gemini primeiro: a chave, conectar e testar)
 js/ajuda-ia.js     a ajuda da IA no conversor (Gemini ou a IA configurada): ossos e texturas quando o arquivo não diz
 js/colisao.js      o que segura a pessoa no cenário, e as plantas que dobram com o vento e com quem passa
@@ -1212,6 +1323,9 @@ python3 tests/testar_navegador.py companhia_loja    # loja (publicar, prévia 3D
 python3 tests/testar_navegador.py companhia_contas  # contas: código por e-mail (servidor de e-mail de mentira), perfil
 python3 tests/testar_navegador.py companhia_sketchfab  # Sketchfab de mentira: buscar, licenças, trazer para a loja, mapa com movimento numa sala
 python3 tests/testar_navegador.py companhia_ik  # IK das pernas: um pé no degrau e o outro no piso, a rampa e a opção de desligar
+python3 tests/testar_navegador.py companhia_vr  # o VR com um óculos de mentira: cabeça, tamanho, mãos e dedos, andar, abaixar, painel, bate-papo, mãos de verdade
+python3 tests/testar_navegador.py companhia_quest  # PC → Meta Quest: medir, juntar malhas, atlas, reduzir triângulos, expressões, VRM 0.x e 1.0
+python3 tests/testar_navegador.py companhia_particulas  # partículas: o leitor, os materiais, importar, o menu, o punho (Z), as pegadas, rastros, fita, luzes, ruído, orbital, o vidro, a sala e o mapa
 ```
 
 O `companhia_sala` abre dois navegadores: um cria a sala com um cenário, o outro entra pelo link, e os dois se
@@ -1240,6 +1354,18 @@ na hora. Se o aparelho tiver o Blender (ou o módulo `bpy`), ele confere também
 - **`.blend` sem o Blender instalado**: o leitor próprio não aplica modificadores nem lê curvas, textos, instâncias
   de coleção e materiais além do Principled simples (veja "Converter mapas"). `.max`, `.c4d` e `.ma/.mb` não abrem:
   exporte desses programas em `.fbx` ou glTF.
+- **No VR**: o corpo segue a cabeça e as mãos (sem rastrear a cintura e os pés: as pernas andam pelo movimento de
+  andar); o painel faz o que o jogo faz, mas as janelas da página (lojas, editores, conversão) abrem fora do VR. Os
+  personagens Live2D (2D) não entram no VR.
+- **PC → Meta Quest**: sai um `.vrm` leve, não o pacote do VRChat para Android (esse só o Unity gera); as malhas
+  sem pele (presas num osso pelo nó) não são juntadas às outras, e a classificação é uma estimativa parecida com a do
+  VRChat (a memória das texturas conta ~1 byte por pixel, como as comprimidas do Quest).
+- **Partículas**: ainda não fazem as colisões com as paredes (só com o chão); o vidro (GrabPass) não aparece no VR
+  (lá não dá para copiar a tela); os rastros morrem junto com a partícula, mesmo quando o módulo pede para ficarem
+  (`dieWithParticles` desligado). Os shaders próprios do pacote não rodam nas partículas: fica a mistura deles (somar, transparente,
+  multiplicar) com a cor e a textura (e os que processam a tela inteira, como a água "fluida" que desenha dados
+para um GrabPass seguinte, ficam invisíveis). A forma de malha (Mesh/Skinned Mesh) vira esfera, e o "punho" vale para o
+  pacote todo (não para cada prefab).
 - **Movimentos `.vmd`** (MikuMikuDance) não abrem; converta para `.vrma`, `.fbx` ou `.bvh`. Dos `.anim` do Unity,
   só os Humanoid em texto (os de objetos, rosto ou parâmetros, os comprimidos e os binários ficam de fora).
 - **Captura de movimento**: é de uma câmera só, então a profundidade (um braço para a frente, as pernas) é

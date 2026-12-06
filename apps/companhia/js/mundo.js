@@ -31,6 +31,12 @@
   const LISTA = "companhia:mapas";
   const chaveMapa = (id) => "companhia:mapa:" + id;
   const MODELO = /\.(glb|gltf|fbx|obj)$/i;
+  /** Solta da placa de vídeo as malhas, os materiais e as texturas de um modelo. */
+  const soltarModelo = (obj) => obj.traverse((o) => {
+    if (!o.isMesh) return;
+    o.geometry.dispose();
+    for (const m of [].concat(o.material || [])) { for (const v of Object.values(m)) if (v && v.isTexture) v.dispose(); m.dispose(); }
+  });
   const PIXEL = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
 
   /**
@@ -160,6 +166,7 @@
       this._e = new T.Euler();
       this._seg = new T.Line3();
       this._caixa = new T.Box3();
+      this._raio = new T.Ray(); // os raios do quadro (o chão embaixo e a câmera contra as paredes), reutilizados
       // chão simples (quando não há cenário) e a sombra redonda embaixo da personagem
       this.chao = new T.GridHelper(60, 60, 0x8891a8, 0xb9c0d4);
       this.chao.material.transparent = true;
@@ -185,10 +192,11 @@
       this.plantas = null;      // as plantas que dobram (js/colisao.js)
       this.temItemNaMao = () => false; // a mochila diz se há um item na mão (aí o E usa o item)
       this.apertouE = 0;
+      this.emVR = false;        // no óculos de VR (js/vr.js): a câmera e a cabeça são as de quem joga
       this.ligarEntradas();
     }
     salvarCfg() { LNUX.preferencia.gravar("companhia.mundo", JSON.stringify(this.cfg)); }
-    get primeira() { return this.andando && this.cfg.camera === "primeira"; }
+    get primeira() { return this.andando && (this.emVR || this.cfg.camera === "primeira"); } // no VR, sempre nos olhos
     get caido() { return !!(this.ragdoll && this.ragdoll.ativo); }
     /** Troca a câmera: terceira → ombro → primeira (ou a pedida). Devolve o modo. */
     trocarCamera(modo) {
@@ -384,8 +392,11 @@
       const alvoEditavel = (e) => { const t = e.target; return t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)); };
       const TECLAS = { KeyW: "frente", ArrowUp: "frente", KeyS: "tras", ArrowDown: "tras", KeyA: "esquerda", ArrowLeft: "esquerda", KeyD: "direita", ArrowRight: "direita",
         ShiftLeft: "correr", ShiftRight: "correr", Space: "pular", KeyC: "descer" };
+      // (com o site do WEBC por cima do jogo, ou a janela Opções aberta, as teclas são deles: antes o W andava com a
+      // personagem na sala por trás da loja e o Espaço não rolava a página nem apertava os botões)
+      const coberto = () => !!document.querySelector(".lnux-fundo-modal, .jogo-opcoes-fundo") || document.documentElement.dataset.webc === "site";
       window.addEventListener("keydown", (e) => {
-        if (!this.andando || alvoEditavel(e) || e.ctrlKey || e.metaKey || e.altKey || document.querySelector(".lnux-fundo-modal")) return;
+        if (!this.andando || alvoEditavel(e) || e.ctrlKey || e.metaKey || e.altKey || coberto()) return;
         if (e.code === "KeyV") { e.preventDefault(); if (!e.repeat && !this.alternarVoo() && !this.podeVoar()) this.palco.emit("voo-negado"); return; }
         if (e.code === "KeyF") { e.preventDefault(); if (!e.repeat) this.trocarCamera(); return; }
         if (e.code === "KeyQ") { e.preventDefault(); if (!e.repeat) { if (this.cfg.camera !== "ombro") this.trocarCamera("ombro"); else this.trocarOmbro(); } return; }
@@ -482,8 +493,34 @@
     }
 
     // ── a cada quadro: entradas → velocidade → colisão ──────────────
+    /** As partículas que vieram no mapa (userData.webc.particulas, de js/unity-cena.js): cada grupo vira um efeito vivo. */
+    async prepararParticulas(objeto, vez) {
+      if (!C.particulas) return;
+      const grupos = [];
+      objeto.traverse((o) => { if (o.userData.webc && o.userData.webc.particulas) grupos.push(o); });
+      for (const o of grupos) {
+        const dados = o.userData.webc.particulas;
+        try {
+          const texturas = C.efeitosParticulas ? await C.efeitosParticulas.texturasProntas(dados.texturas) : new Map();
+          if (this.mapa !== objeto) return; // (outro mapa entrou enquanto as texturas abriam)
+          const ef = new C.particulas.Efeito({ nome: o.name, sistemas: dados.sistemas || [] }, { cena: this.palco.cena, texturas, materiais: dados.materiais || {}, limite: 4000, semente: 777 });
+          o.add(ef.raiz);
+          (this.particulas = this.particulas || []).push(ef);
+        } catch (e) { console.warn("mundo: partículas do mapa não abriram", e); }
+      }
+    }
+    /** O chão embaixo de um ponto, para as partículas que batem (o colisor do mapa), ou null. */
+    chaoDasParticulas(x, y, z) {
+      const T = window.THREE;
+      if (!this.colisor) return this.mapa ? null : 0;
+      this._raioP = this._raioP || new T.Ray(new T.Vector3(), new T.Vector3(0, -1, 0));
+      this._raioP.origin.set(x, y + 0.4, z);
+      const toque = this.colisor.geometry.boundsTree.raycastFirst(this._raioP, T.DoubleSide);
+      return toque ? toque.point.y : null;
+    }
     atualizar(dt) {
       this.atualizarAnimacoes(); // as animações do mapa tocam andando ou não
+      if (this.particulas && this.particulas.length) { const ctx = this._ctxP || (this._ctxP = { chao: (x, y, z) => this.chaoDasParticulas(x, y, z) }); for (const ef of this.particulas) ef.atualizar(dt, ctx); }
       this.atualizarFisica(dt);
       if (!this.andando || !this.palco.vrm) return;
       const raiz = this.palco.raiz, t = this.teclas, esc = this.altura / 1.5;
@@ -617,7 +654,9 @@
     alturaDoChao(p) {
       const T = window.THREE;
       if (!this.colisor) return 0;
-      const toque = this.colisor.geometry.boundsTree.raycastFirst(new T.Ray(this._v.set(p.x, p.y + this.altura * 0.5, p.z), this._v2.set(0, -1, 0)), T.DoubleSide);
+      this._raio.origin.set(p.x, p.y + this.altura * 0.5, p.z);
+      this._raio.direction.set(0, -1, 0);
+      const toque = this.colisor.geometry.boundsTree.raycastFirst(this._raio, T.DoubleSide);
       return toque ? toque.point.y : p.y;
     }
     /** A personagem é uma cápsula em pé; empurra para fora de tudo que ela encostar. */
@@ -704,6 +743,7 @@
     // ── câmeras: terceira pessoa, no ombro e primeira pessoa ────────
     camera(dt) {
       const T = window.THREE, cam = this.palco.camera, raiz = this.palco.raiz, k = this.cam, esc = this.altura / 1.5;
+      if (this.emVR) { this.esconderCabeca(true); return; } // no VR, a câmera é a cabeça de quem joga (js/vr.js)
       const primeira = this.cfg.camera === "primeira";
       this.esconderCabeca(primeira);
       if (primeira) { this.cameraPrimeira(dt); return; }
@@ -721,7 +761,9 @@
         const direita = (this._dir = this._dir || new T.Vector3()).set(Math.cos(k.giro), 0, -Math.sin(k.giro));
         let afastar = lado;
         if (this.colisor) { // o ponto ao lado não entra numa parede
-          const toque = this.colisor.geometry.boundsTree.raycastFirst(new T.Ray(k.alvo.clone(), direita.clone().multiplyScalar(Math.sign(lado))), T.DoubleSide);
+          this._raio.origin.copy(k.alvo);
+          this._raio.direction.copy(direita).multiplyScalar(Math.sign(lado));
+          const toque = this.colisor.geometry.boundsTree.raycastFirst(this._raio, T.DoubleSide);
           if (toque && toque.distance < Math.abs(lado) + 0.15) afastar = Math.sign(lado) * Math.max(0, toque.distance - 0.15);
         }
         centro.addScaledVector(direita, afastar);
@@ -729,7 +771,9 @@
       let dist = ombro ? Math.max(0.8, (+this.cfg.ombroDistancia || 1.8)) * esc : k.dist;
       if (this.colisor) {
         // a câmera não atravessa as paredes: chega mais perto
-        const toque = this.colisor.geometry.boundsTree.raycastFirst(new T.Ray(centro, dir), T.DoubleSide);
+        this._raio.origin.copy(centro);
+        this._raio.direction.copy(dir);
+        const toque = this.colisor.geometry.boundsTree.raycastFirst(this._raio, T.DoubleSide);
         if (toque && toque.distance < dist + 0.2) dist = Math.max(0.25, toque.distance - 0.2);
       }
       cam.position.copy(centro).addScaledVector(dir, dist);
@@ -797,6 +841,9 @@
      */
     async abrirMapa(arquivos, info) {
       const T = window.THREE, V = window.CompanhiaVRM;
+      // cada abertura tem a sua vez: escolher outro cenário (ou tirar o cenário) enquanto este abre faz este desistir
+      // (antes, o que terminasse por último ficava, mesmo que fosse o escolhido antes)
+      const vez = (this.vezMapa = (this.vezMapa || 0) + 1);
       const nomes = [...arquivos.keys()];
       const principal = info.principal && arquivos.has(info.principal) ? info.principal
         : nomes.filter((n) => MODELO.test(n)).sort((a, b) => (/\.gl(b|tf)$/i.test(b) - /\.gl(b|tf)$/i.test(a)) || arquivos.get(b).size - arquivos.get(a).size)[0];
@@ -845,6 +892,7 @@
         triangulos += g.index ? g.index.count / 3 : (g.attributes.position ? g.attributes.position.count / 3 : 0);
       });
       if (!triangulos) throw new Error("Esse arquivo não tem nenhuma malha para servir de cenário.");
+      if (vez !== this.vezMapa) { soltarModelo(objeto); return null; }
       this.tirarMapa();
       this.mapa = objeto;
       this.prepararAnimacoes(objeto);
@@ -859,6 +907,7 @@
       const maior = Math.max(bruto.x, bruto.y, bruto.z) || 1;
       if (!this.info.ajuste.escala) this.info.ajuste.escala = webc ? 1 : maior > 2000 ? 0.01 : maior < 1 ? +(8 / maior).toPrecision(2) : 1; // a cena do Unity já vem em metros
       this.palco.cena.add(objeto);
+      this.prepararParticulas(objeto, vez); // as partículas da cena do Unity (js/particulas.js), nos extras do .glb
       if (this.luzes) this.luzes.preparar(objeto); // as luzes do arquivo saem da cena (quem acende é js/luzes.js) e as outras são achadas
       this.luzDoAmbiente();
       this.aplicarAjuste();
@@ -952,16 +1001,14 @@
       this.mixer.setTime(agora);
     }
     tirarMapa() {
+      this.vezMapa = (this.vezMapa || 0) + 1; // (o cenário que ainda estava abrindo não entra mais)
       if (!this.mapa) return;
       if (this.mixer) { this.mixer.stopAllAction(); this.mixer.uncacheRoot(this.mapa); this.mixer = null; }
       this.animacoes = [];
       if (this.luzes) this.luzes.limpar();
+      if (this.particulas) { for (const ef of this.particulas) ef.descartar(); this.particulas = []; }
       this.palco.cena.remove(this.mapa);
-      this.mapa.traverse((o) => {
-        if (!o.isMesh) return;
-        o.geometry.dispose();
-        for (const m of [].concat(o.material || [])) { for (const v of Object.values(m)) if (v && v.isTexture) v.dispose(); m.dispose(); }
-      });
+      soltarModelo(this.mapa);
       if (this.colisor) { this.colisor.geometry.dispose(); this.colisor = null; }
       if (this.fisica) this.fisica.limpar();
       this.plantas = null;
