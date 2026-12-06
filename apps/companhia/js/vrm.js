@@ -568,6 +568,7 @@
       this.anim.aoTerminar = (info) => this.emit("movimento-terminou", info);
       this.captura = null;                // C.Captura ligada (a tela põe aqui)
       this.vr = null;                     // o óculos de VR, quando está nele (js/vr.js)
+      this.emSala = null;                 // () → está numa sala (o app põe): com o site do WEBC por cima, só então o palco anima
       this.rastreado = null;
       this.morfos = new Map();            // formas do rosto fora das expressões (VRoid: Fcl_BRW_*, Fcl_MTH_*...)
       this.aproximar = 0;
@@ -1040,6 +1041,9 @@
     quadro() {
       const dt = Math.min(0.1, this.relogio.getDelta());
       const vrm = this.vrm, vr = this.vr && this.vr.ativo ? this.vr : null;
+      // com o site do WEBC por cima (o jogo fica escondido), nada é desenhado; numa sala, a personagem continua (os outros a veem)
+      const escondido = !vr && document.documentElement.dataset.webc === "site";
+      if (escondido && !(this.emSala && this.emSala())) return;
       if (vr) { try { vr.antes(dt); } catch (e) { console.error(e); } } // no VR: a cabeça, os controles e o andar de verdade
       if (this.mundo) { try { this.mundo.atualizar(dt); } catch (e) { console.error(e); } }
       if (vrm) {
@@ -1049,6 +1053,7 @@
       if (this.mundo && this.mundo.luzes) { try { this.mundo.luzes.quadro(dt); } catch (e) { console.error(e); } } // as luzes do mapa acesas (js/luzes.js)
       if (this.ouvintes.quadro) this.emit("quadro", dt); // quem desenha junto com o palco (as telas de vídeo, js/video.js)
       if (vr) { try { vr.depois(dt); } catch (e) { console.error(e); } }
+      if (escondido) return;
       this.atualizarLuz();
       this.renderer.render(this.cena, this.camera);
     }

@@ -213,6 +213,11 @@
       this.app = new PIXI.Application({ resizeTo: conteiner, backgroundAlpha: 0, antialias: true, autoDensity: true, resolution: Math.min(2, window.devicePixelRatio || 1), preserveDrawingBuffer: true });
       conteiner.append(this.app.view);
       this.app.view.classList.add("palco-canvas");
+      // os toques são do próprio palco (eventos do navegador): o pixi não precisa conferir o ponteiro a cada quadro
+      const interacao = this.app.renderer.plugins && this.app.renderer.plugins.interaction;
+      if (interacao && "useSystemTicker" in interacao) interacao.useSystemTicker = false;
+      this.pausado = false;
+      this.ajustarRelogio(); // sem personagem, não desenha nada (nem a tela vazia, 60 vezes por segundo)
       // se a placa de vídeo do aparelho reiniciar (falta de memória), o app recarrega a personagem com texturas menores
       this.app.view.addEventListener("webglcontextlost", (e) => { e.preventDefault(); this.emit("placa-perdida"); });
       this.app.view.addEventListener("webglcontextrestored", () => this.emit("placa-voltou"));
@@ -283,6 +288,7 @@
       if (this.personagem !== p) { modelo.destroy({ texture: true, baseTexture: true }); return null; } // trocou de personagem no meio
       this.modelo = modelo;
       this.app.stage.addChild(modelo);
+      this.ajustarRelogio();
       // confere se as texturas subiram para a placa de vídeo; se vierem pretas, tenta de novo com cópias menores
       this.enquadramento = Object.assign({ modo: "busto", zoom: 1, dx: 0, dy: 0 }, p.enquadramento || {});
       this.enquadrar();
@@ -363,6 +369,7 @@
     descarregar() {
       // libera também as texturas na placa de vídeo (senão cada troca de personagem acumula dezenas de MB)
       if (this.modelo) { this.app.stage.removeChild(this.modelo); this.modelo.destroy({ children: true, texture: true, baseTexture: true }); this.modelo = null; }
+      this.ajustarRelogio();
       this.gestos = [];
       this.personagem = null;
     }
@@ -554,8 +561,18 @@
       return { x: m.x + nx * m.internalModel.originalWidth * m.scale.x, y: m.y + ny * m.internalModel.originalHeight * m.scale.y };
     }
     /** Pausa o desenho (durante trabalho pesado, como importar um ZIP, ou com a aba escondida) e volta. */
-    pausar() { this.app.ticker.stop(); window.PIXI.Ticker.shared.stop(); }
-    continuar() { this.ultimoQuadro = 0; window.PIXI.Ticker.shared.start(); this.app.ticker.start(); }
+    pausar() { this.pausado = true; this.ajustarRelogio(); }
+    continuar() { this.pausado = false; this.ajustarRelogio(); }
+    /** O relógio do pixi só anda com uma personagem aberta e sem pausa; parado sem personagem, a tela fica limpa. */
+    ajustarRelogio() {
+      const ticker = this.app.ticker, ligar = !this.pausado && !!this.modelo;
+      if (ligar && !ticker.started) { this.ultimoQuadro = 0; window.PIXI.Ticker.shared.start(); ticker.start(); }
+      else if (!ligar && ticker.started) {
+        ticker.stop();
+        window.PIXI.Ticker.shared.stop();
+        if (!this.modelo) this.app.renderer.render(this.app.stage); // apaga a última personagem desenhada
+      }
+    }
     /** Uma foto do palco (PNG). */
     foto() { this.app.renderer.render(this.app.stage); return new Promise((ok) => this.app.view.toBlob(ok, "image/png")); }
   }
