@@ -1568,3 +1568,11 @@ button.selo-ia.ligada::before { content: ""; display: inline-block; width: 7px; 
   .estudio-num input { min-height: 36px; }
   .ia-link { display: inline-block; padding: 10px 0; }
 }
+
+/* ── o foco do teclado (Tab) sempre visível: muitos botões tiravam o contorno e só subiam um pouco no :focus-visible ── */
+html :is(.webc-cartao, .webc-quadrado, .webc-ia-faixa, .conversao-escolha, .conversao-fechar, .webc-item, .cartao-loja, .webc-icone, .webc-logo, .webc-eu, .webc-nav button,
+  .webc-menu button, .tema-opcao, .novidades-sala, .webc-widget-botao, .webc-widget-linha, .webc-widget-mais, .webc-filtro, .webc-chip, .webc-curtir, .privado-botao, .privado-quem,
+  .jogo-menu-botao, .jogo-canto-botao, .jogo-opcao, .jogo-item, .jogo-opcoes-fechar, .jogo-opcoes-voltar, .estudio-parte, .estudio-ferramentas > button, .estudio-seg button):focus-visible {
+  outline: 3px solid var(--destaque, var(--accent, #3f4ff5)); outline-offset: 3px;
+}
+html :is(.webc-menu button, .jogo-opcao, .jogo-item, .webc-widget-linha):focus-visible { outline-offset: -3px; }
