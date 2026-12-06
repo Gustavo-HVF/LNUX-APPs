@@ -54,6 +54,7 @@
     controle: '<svg viewBox="0 0 48 48" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M14.5 12h19c5.8 0 9.6 4.6 10.3 12.5l.9 9.2c.4 4-3.8 6.4-6.8 3.8L33 33H15l-4.9 4.5c-3 2.6-7.2.2-6.8-3.8l.9-9.2C4.9 16.6 8.7 12 14.5 12Zm-1 6.5v3.5H10v3h3.5v3.5h3V25H20v-3h-3.5v-3.5Zm19.5.2a2 2 0 1 0 0 4 2 2 0 0 0 0-4Zm4.5 4.5a2 2 0 1 0 0 4 2 2 0 0 0 0-4Z"/></svg>',
   };
   Object.assign(ICONES, {
+    companheiro: '<svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="17" cy="13" r="6.5" fill="currentColor"/><path fill="currentColor" d="M4 40c0-7.6 5.8-13 13-13s13 5.4 13 13Z"/><rect x="29" y="12" width="15" height="12" rx="4" fill="currentColor"/><circle cx="34" cy="18" r="1.8" fill="var(--jogo-cartao-fundo, #fff)"/><circle cx="39.5" cy="18" r="1.8" fill="var(--jogo-cartao-fundo, #fff)"/><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" d="M36.5 12V8M31 40h13M37.5 26v14"/></svg>',
     itens: '<svg viewBox="0 0 48 48" aria-hidden="true"><path fill="currentColor" d="M17 15h14l3-8H14Z"/><rect x="16" y="17" width="16" height="26" rx="3" fill="currentColor"/><path fill="var(--jogo-cartao-fundo, #fff)" d="M22 23h4v9h-4Z"/></svg>',
     batepapo: '<svg viewBox="0 0 48 48" aria-hidden="true"><path fill="currentColor" d="M8 8h26a5 5 0 0 1 5 5v13a5 5 0 0 1-5 5H19l-8 6v-6H8a5 5 0 0 1-5-5V13a5 5 0 0 1 5-5Z"/><path fill="currentColor" opacity=".55" d="M42 17a4 4 0 0 1 3 4v12a4 4 0 0 1-4 4h-2v5l-7-5H22a4 4 0 0 1-3.5-2H35a7 7 0 0 0 7-7Z"/></svg>',
     conta: '<svg viewBox="0 0 48 48" aria-hidden="true"><rect x="4" y="9" width="40" height="30" rx="5" fill="currentColor"/><circle cx="17" cy="21" r="5" fill="var(--jogo-cartao-fundo, #fff)"/><path fill="var(--jogo-cartao-fundo, #fff)" d="M8.5 33c.8-4.6 4.1-7 8.5-7s7.7 2.4 8.5 7Z"/><path fill="var(--jogo-cartao-fundo, #fff)" d="M29 18h10v3H29Zm0 7h10v3H29Z"/></svg>',
@@ -64,7 +65,7 @@
   });
   // as categorias da janela Opções, em grupos (no computador, à esquerda; no celular, os quadrados)
   const GRUPOS = [
-    ["Jogo", [["personagem", "Personagem"], ["itens", "Itens"], ["sala", "Sala"], ["batepapo", "Bate-papo"]]],
+    ["Jogo", [["personagem", "Personagem"], ["itens", "Itens"], ["companheiro", "Companheiro"], ["sala", "Sala"], ["batepapo", "Bate-papo"]]],
     ["Você", [["conta", "Conta"], ["aparencia", "Aparência"], ["acessibilidade", "Acessibilidade"]]],
     ["Ajustes", [["grafico", "Gráfico"], ["som", "Som"], ["camera", "Câmera"], ["controle", "Controle"], ["teclado", "Teclado"]]],
     ["Ajuda", [["ajuda", "Ajuda"]]],
@@ -144,7 +145,10 @@
     const botaoVR = el("button", { type: "button", class: "jogo-canto-botao", id: "jogo-vr", hidden: true, title: "Entrar no VR (óculos de realidade virtual)", "aria-label": "Entrar no VR", "aria-pressed": "false",
       onclick: () => { if (C.vr) C.vr.alternar(); } }, icone("vr"));
     if (C.vr) C.vr.suportado().then((sim) => { botaoVR.hidden = !sim; });
-    const canto = el("div", { class: "jogo-canto", role: "toolbar", "aria-label": "Bate-papo, vídeo e ações" }, botaoChat, botaoVideo, botaoAcoes, botaoVR);
+    // o companheiro (js/companheiro.js): o bot que anda com você no mapa (N)
+    const botaoCompanheiro = el("button", { type: "button", class: "jogo-canto-botao", id: "jogo-companheiro", title: t("Companheiro: o bot que anda com você (N)"), "aria-label": t("Companheiro"), "aria-keyshortcuts": "N",
+      onclick: () => abrirOpcoes("companheiro") }, el("span", { class: "jogo-svg", html: ICONES.companheiro }));
+    const canto = el("div", { class: "jogo-canto", role: "toolbar", "aria-label": "Bate-papo, vídeo e ações" }, botaoChat, botaoVideo, botaoAcoes, botaoCompanheiro, botaoVR);
     document.getElementById("palco-area").append(canto);
     // o item na mão (js/mochila.js): o nome e as teclas, em cima do canto
     const chipItem = el("button", { type: "button", class: "jogo-item-chip", id: "jogo-item", hidden: true, title: t("Itens"), onclick: () => abrirOpcoes("itens") });
@@ -277,6 +281,69 @@
       el("div", { class: "jogo-segmentos-botoes" }, opcoesSeg.map(([v, r]) => el("button", { type: "button", class: String(v) === String(valor) ? "ativo" : "", "aria-pressed": String(String(v) === String(valor)), "data-valor": v,
         onclick: (e) => { aoMudar(v); for (const b of e.currentTarget.parentElement.children) { const sim = b === e.currentTarget; b.classList.toggle("ativo", sim); b.setAttribute("aria-pressed", String(sim)); } } }, r))));
 
+    /** Opções › Companheiro: escolher o bot, as ordens, a animação, a expressão e os ajustes. */
+    function secaoCompanheiro(p) {
+      const bot = p && p.mundo && p.mundo.companheiro;
+      if (!bot) return [grupo("", el("p", { class: "jogo-nota" }, t("Abra uma personagem VRoid (.vrm) e ande pelo cenário para ter um companheiro.")))];
+      const redesenhar = () => { if (opcoes && opcoes.dataset.secao === "companheiro") abrirOpcoes("companheiro"); };
+      const erro = (e) => { LNUX.erro(e); redesenhar(); };
+      // quem é
+      const escolha = el("select", { class: "lnux-campo", id: "companheiro-quem", "aria-label": t("Personagem do companheiro") }, el("option", { value: "" }, t("Carregando...")));
+      bot.personagens().then((l) => {
+        escolha.replaceChildren(...l.map((x) => el("option", { value: x.id, selected: x.id === (bot.cfg.id || "ybot") }, x.id === "ybot" ? t("Y Bot (o boneco padrão)") : x.nome)));
+      }).catch(LNUX.erro);
+      const chamar = el("button", { type: "button", class: "lnux-botao primario", id: "companheiro-chamar", onclick: async (e) => {
+        e.currentTarget.disabled = true; e.currentTarget.textContent = t("Chamando...");
+        try { await bot.chamar(escolha.value || "ybot"); redesenhar(); } catch (x) { erro(x); }
+      } }, bot.ativo ? t("Trocar") : t("Chamar"));
+      const estado = bot.ativo ? t({ seguir: "{nome} está seguindo você.", ficar: "{nome} está esperando aqui.", vir: "{nome} está vindo até você.", ir: "{nome} está indo até lá.",
+        passear: "{nome} está passeando por perto.", pegar: "{nome} foi buscar um objeto.", trazer: "{nome} está trazendo um objeto para você." }[bot.modo] || "{nome}", { nome: bot.cfg.nome || "Bot" })
+        : t("Escolha uma personagem para andar com você no mapa.");
+      const andando = !!(p.mundo && p.mundo.andando);
+      const itens = [
+        grupo(t("Quem anda com você"), el("p", { class: "jogo-nota", id: "companheiro-estado" }, estado),
+          el("div", { class: "estudio-botoes" }, escolha, chamar,
+            bot.ativo ? el("button", { type: "button", class: "lnux-botao", id: "companheiro-embora", onclick: () => { bot.dispensar(); redesenhar(); } }, t("Mandar embora")) : null),
+          !andando ? el("p", { class: "jogo-nota" }, t("Ele aparece quando você anda pelo cenário.")) : null),
+      ];
+      if (!bot.ativo) return [...itens, grupo("", el("p", { class: "jogo-nota" }, t("Numa sala, só você vê o seu companheiro.")))];
+      // as ordens
+      const ordem = (id, rotulo, { fechar = false, ativo = null } = {}) => el("button", { type: "button", class: "lnux-botao pequeno", "data-ordem": id, "aria-pressed": ativo === null ? undefined : String(!!ativo),
+        onclick: () => { if (fechar) fecharOpcoes(); if (!bot.ordem(id) && !fechar) LNUX.aviso(id === "ir" ? t("Aponte a câmera para o chão onde ele deve ir.") : t("Não deu agora."), "alerta"); else if (!fechar) redesenhar(); } }, t(rotulo));
+      itens.push(grupo(t("Ordens"),
+        el("div", { class: "estudio-botoes companheiro-ordens" },
+          ordem("seguir", "Seguir", { ativo: bot.modo === "seguir" }), ordem("ficar", "Ficar aqui", { ativo: bot.modo === "ficar" }), ordem("vir", "Vir até mim", { ativo: bot.modo === "vir" }),
+          ordem("ir", "Ir até onde olho", { fechar: true }), ordem("passear", "Passear", { ativo: bot.modo === "passear" }), ordem("acenar", "Acenar")),
+        el("p", { class: "jogo-nota" }, t("\"Ir até onde olho\": a janela fecha e ele vai até o ponto no meio da tela."))));
+      itens.push(grupo(t("Objetos do mapa"),
+        el("div", { class: "estudio-botoes" },
+          bot.segurando ? ordem("entregar", "Entregar para mim") : ordem("pegar", "Pegar e trazer", { fechar: true }),
+          bot.segurando ? ordem("jogar", "Jogar para mim") : ordem("jogar", "Buscar e jogar para mim", { fechar: true }),
+          bot.segurando ? ordem("soltar", "Soltar aqui") : null),
+        el("p", { class: "jogo-nota" }, p.mundo.fisica && p.mundo.fisica.corpos.some((c) => c.pegavel) ? t("Ele busca o objeto de pegar que a câmera aponta (ou o mais perto dele).") : t("Este mapa não tem objetos de pegar (os mapas do Unity com VRC Pickup têm)."))));
+      // a animação
+      const anims = el("select", { class: "lnux-campo", id: "companheiro-animacao", "aria-label": t("Animação do companheiro") }, el("option", { value: "" }, t("Carregando...")));
+      C.movimentos.lista().then((l) => {
+        anims.replaceChildren(...(l.length ? l.map((x) => el("option", { value: x.id }, (x.pacote ? x.pacote + " · " : "") + x.nome)) : [el("option", { value: "" }, t("Nenhum movimento: importe em Movimento › Pacotes de movimento"))]));
+        if (bot.animacao) anims.value = bot.animacao.id;
+      }).catch(LNUX.erro);
+      itens.push(grupo(t("Animação"),
+        el("div", { class: "estudio-botoes" }, anims,
+          el("button", { type: "button", class: "lnux-botao pequeno primario", id: "companheiro-tocar", onclick: () => { if (anims.value) bot.tocar(anims.value).then(redesenhar).catch(erro); } }, t("Tocar")),
+          el("button", { type: "button", class: "lnux-botao pequeno", onclick: () => { bot.pararAnimacao(); redesenhar(); } }, t("Parar"))),
+        bot.animacao ? el("p", { class: "jogo-nota" }, t("Tocando: {nome}", { nome: bot.animacao.nome })) : null,
+        chave(t("Imitar as minhas ações (o menu de ações, a expressão e os pulos)"), bot.cfg.imitar, (v) => { bot.cfg.imitar = v; bot.salvar(); if (!v) bot.pararAnimacao(); }),
+        el("p", { class: "jogo-nota" }, t("Andar tira a animação, como a sua. Para ele ficar fazendo, use \"Ficar aqui\"."))));
+      // a expressão
+      itens.push(grupo(t("Expressão"), el("div", { class: "jogo-expressoes companheiro-expressoes" }, EXPRESSOES.map((x) =>
+        el("button", { type: "button", class: "jogo-expressao", title: t(x.nome), "aria-label": t(x.nome), "aria-pressed": String(bot.emocao === x.id), onclick: () => { bot.expressar(x.id); redesenhar(); } },
+          el("span", { class: "jogo-expressao-icone", html: x.icone }))))));
+      itens.push(grupo(t("Ajustes"),
+        faixa(t("Distância ao seguir"), 1, 4, 0.1, bot.cfg.distancia || 1.4, (v) => { bot.cfg.distancia = v; bot.salvar(); }, (v) => v.toFixed(1) + " m"),
+        chave(t("Falar (um balão quando recebe uma ordem)"), bot.cfg.falar !== false, (v) => { bot.cfg.falar = v; bot.salvar(); }),
+        el("p", { class: "jogo-nota" }, t("Numa sala, só você vê o seu companheiro."))));
+      return itens;
+    }
     function desenharSecao(secao) {
       const s = ctx.secoes();
       const p = ctx.palco();
@@ -413,6 +480,7 @@
           grupo("", el("p", { class: "jogo-nota" }, t("Com o item na mão: E usa (segurando, o lançador dispara sem parar), G esconde e mostra. Os outros na sala veem o item e o que ele faz."))),
         ];
       }
+      if (secao === "companheiro") return secaoCompanheiro(p);
       if (secao === "teclado") {
         const tecla = (k, o) => el("div", { class: "jogo-tecla" }, el("span", { class: "jogo-teclas" }, ...k.split(" ").map((x) => el("kbd", {}, x))), el("span", {}, t(o)));
         return [
@@ -420,7 +488,7 @@
             tecla("V", "Voar (quem criou a sala)"), tecla("Espaço C", "Subir e descer, voando"), tecla("R", "Cair como boneco de pano (e levantar)")),
           grupo(t("Itens"), tecla("E", "Usar o item (segurando: sem parar)"), tecla("G", "Esconder e mostrar o item")),
           grupo(t("Câmera"), tecla("F", "Trocar a câmera (terceira pessoa, ombro, primeira pessoa)"), tecla("Q", "Câmera no ombro (de novo: troca o lado)")),
-          grupo(t("Personagem"), tecla("1 … 9", "Expressões"), tecla("B", "Menu de ações (sentar, deitar, se abaixar, emotes)")),
+          grupo(t("Personagem"), tecla("1 … 9", "Expressões"), tecla("B", "Menu de ações (sentar, deitar, se abaixar, emotes)"), tecla("N", "Companheiro (o bot que anda com você)")),
           grupo(t("Janelas"), tecla("Enter", "Abrir o bate-papo"), tecla("Esc", "Abrir e fechar as Opções")),
         ];
       }
@@ -443,6 +511,7 @@
       const noBotao = !!(e.target && e.target.closest && e.target.closest("button, a[href], summary, [role=button], [role=menuitem], [role=switch], [role=option]"));
       if (e.key === "Enter" && !noBotao && raiz.dataset.chat !== "aberto") { e.preventDefault(); alternarChat(true); }
       if (e.code === "KeyB" && !e.repeat && ctx.acoes) { e.preventDefault(); ctx.acoes(); }
+      if (e.code === "KeyN" && !e.repeat) { e.preventDefault(); abrirOpcoes("companheiro"); }
     });
     document.getElementById("texto").addEventListener("keydown", (e) => { if (e.key === "Escape" && raiz.dataset.modo === "jogar") alternarChat(false); });
 

@@ -954,6 +954,8 @@
   }
   C.Sala = Sala;
   C.salaPedir = pedir;
+  // para o companheiro (js/companheiro.js): o mesmo jeito de abrir, vestir e posar um avatar, e as placas
+  C.avatarDeFora = { abrir: abrirAvatar, aplicarAparencia, gravarPose, placa, soltarPlaca, ROSTO, PRESETS_ROSTO };
 
   /**
    * O avatar padrão de quem não escolheu nenhuma personagem: o Y Bot (padrao/ybot.vrm, o boneco do Mixamo convertido

@@ -75,6 +75,7 @@
       mapa.updateMatrixWorld(true);
       for (const c of this.corpos) {
         if (c === this.segurando) this.segurando = null;
+        c.dono = null;
         new T.Matrix4().multiplyMatrices(mapa.matrixWorld, c.inicio).decompose(c.obj.position, c.obj.quaternion, c.obj.scale);
         c.vel.set(0, 0, 0); c.giro.set(0, 0, 0); c.dormindo = !(c.gravidade && !c.cinematico); c.solto = false;
       }
@@ -95,7 +96,7 @@
     pessoas() {
       const m = this.mundo, lista = [];
       if (m.andando && m.palco.vrm && !m.voando) lista.push({ p: m.palco.raiz.position, raio: m.raio, altura: m.altura, vel: m.vel, eu: true });
-      if (m.outros) for (const o of m.outros()) lista.push({ p: o.p, raio: o.raio, altura: o.altura || 1.6, vel: o.vel || null });
+      if (m.outros) for (const o of m.outros()) lista.push({ p: o.p, raio: o.raio, altura: o.altura || 1.6, vel: o.vel || null, bot: !!o.bot });
       return lista;
     }
 
@@ -107,6 +108,8 @@
       // o que está na minha mão segue a mão
       if (this.segurando) this.seguirMao(this.segurando, dt);
       for (const c of this.corpos) {
+        // na mão do companheiro (js/companheiro.js): segue a mão dele
+        if (c.dono) { this.seguirDono(c, dt); continue; }
         // de outra pessoa da sala: vai até onde ela disse
         const r = this.remotos.get(c.id);
         if (r && r.ate > agora && !(this.meus.get(c.id) > agora)) { this.seguirRemoto(c, r, dt); continue; }
@@ -118,6 +121,10 @@
           for (const p of pessoas) if (this.encostando(c, centro, p, 0.05)) { c.dormindo = false; break; }
           if (c.dormindo) continue;
         }
+        // (os prazos do companheiro contam no tempo da física, que pode andar mais devagar que o relógio)
+        if (c.paraMim > 0) c.paraMim -= h * SUBPASSOS;
+        if (c.semBot > 0) c.semBot -= h * SUBPASSOS;
+        const voando = c.paraMim > 0 ? this.centroDe(c, tmp.inicio || (tmp.inicio = new window.THREE.Vector3())) : null;
         for (let s = 0; s < SUBPASSOS; s++) {
           if (c.gravidade || c.solto) c.vel.y -= GRAVIDADE * h;
           if (c.arrasto || !(c.gravidade || c.solto)) c.vel.multiplyScalar(Math.max(0, 1 - (c.arrasto || 0.8) * h)); // sem gravidade: vai parando (no ar)
@@ -151,6 +158,8 @@
           if (c.giro.lengthSq() > 1e-6) { const ang = c.giro.length() * h; c.obj.quaternion.premultiply(this._q.setFromAxisAngle(this._v2.copy(c.giro).normalize(), ang)); }
           if (noChao) c.solto = c.solto && c.vel.lengthSq() > 0.05;
         }
+        // o companheiro jogou para mim: passando perto da minha mão (livre), eu pego no ar
+        if (voando && this.pegarNoAr(c, voando)) continue;
         // caiu para fora do mapa: volta para onde começou
         if (c.obj.position.y < this.mundo.caixa.min.y - 30) { this.reiniciar(); return; }
         // parou: dorme
@@ -165,6 +174,8 @@
     }
     /** Uma pessoa encostando no corpo: tira de dentro dela e passa a velocidade de quem andou contra. */
     empurrar(c, centro, p) {
+      if (p.bot && c.semBot > 0) return; // o que o companheiro acabou de soltar ou jogar: ele não chuta
+      if (p.eu && c.paraMim > 0) return; // o que ele jogou para mim vem até a mão (não bate no corpo)
       if (!this.encostando(c, centro, p)) return;
       const dx = centro.x - p.p.x, dz = centro.z - p.p.z, dist = Math.hypot(dx, dz) || 1e-4, nx = dx / dist, nz = dz / dist;
       // um corpo baixo (até o joelho) é chutado para a frente; um alto é só empurrado
@@ -186,7 +197,8 @@
     colidirEntreSi() {
       const tmp = this.temp(), a = tmp.a, b = tmp.b, n = tmp.n, vivos = tmp.vivos;
       vivos.length = 0;
-      for (const c of this.corpos) if (!c.dormindo || c === this.segurando) vivos.push(c);
+      const preso = (c) => c === this.segurando || !!c.dono; // na mão (minha ou do companheiro): não é empurrado
+      for (const c of this.corpos) if (!c.dormindo || preso(c)) vivos.push(c);
       for (const c1 of vivos) {
         this.centroDe(c1, a);
         for (const c2 of this.corpos) {
@@ -195,15 +207,15 @@
           const d = a.distanceTo(b), min = c1.raio + c2.raio;
           if (d >= min || d < 1e-6) continue;
           n.subVectors(b, a).multiplyScalar(1 / d);
-          const m1 = c1 === this.segurando ? 1e6 : c1.massa, m2 = c2 === this.segurando ? 1e6 : c2.massa, tot = m1 + m2;
+          const m1 = preso(c1) ? 1e6 : c1.massa, m2 = preso(c2) ? 1e6 : c2.massa, tot = m1 + m2;
           const fundo = min - d;
-          if (c1 !== this.segurando) { a.addScaledVector(n, -fundo * m2 / tot); this.porCentro(c1, a); }
-          if (c2 !== this.segurando) { b.addScaledVector(n, fundo * m1 / tot); this.porCentro(c2, b); c2.dormindo = false; }
+          if (!preso(c1)) { a.addScaledVector(n, -fundo * m2 / tot); this.porCentro(c1, a); }
+          if (!preso(c2)) { b.addScaledVector(n, fundo * m1 / tot); this.porCentro(c2, b); c2.dormindo = false; }
           const rel = c2.vel.dot(n) - c1.vel.dot(n);
           if (rel < 0) {
             const j = -(1 + Math.min(c1.quique, c2.quique)) * rel / (1 / m1 + 1 / m2);
-            if (c1 !== this.segurando) c1.vel.addScaledVector(n, -j / m1);
-            if (c2 !== this.segurando) c2.vel.addScaledVector(n, j / m2);
+            if (!preso(c1)) c1.vel.addScaledVector(n, -j / m1);
+            if (!preso(c2)) c2.vel.addScaledVector(n, j / m2);
           }
         }
       }
@@ -211,14 +223,19 @@
 
     // ── pegar, levar e soltar ─────────────────────────────────────────
     /** O pegável mais perto da minha mão (ou do peito), até ALCANCE_PEGAR, ou null. */
+    /** Onde está a minha mão (a do VR, a direita, ou a altura do peito). */
+    minhaMao(alvo) {
+      const m = this.mundo;
+      return this.maoVR ? alvo.copy(this.maoVR.pos) : m.palco.nos && m.palco.nos.rightHand ? m.palco.nos.rightHand.getWorldPosition(alvo) : alvo.copy(m.palco.raiz.position).setY(m.palco.raiz.position.y + m.altura * 0.6);
+    }
     maisPerto() {
       const m = this.mundo, tmp = this.temp();
       if (!m.palco.vrm) return null;
-      const mao = this.maoVR ? tmp.mao.copy(this.maoVR.pos) : m.palco.nos && m.palco.nos.rightHand ? m.palco.nos.rightHand.getWorldPosition(tmp.mao) : tmp.mao.copy(m.palco.raiz.position).setY(m.palco.raiz.position.y + m.altura * 0.6);
+      const mao = this.minhaMao(tmp.mao);
       let melhor = null, dist = ALCANCE_PEGAR * (m.altura / 1.6);
       const c0 = tmp.c0;
       for (const c of this.corpos) {
-        if (!c.pegavel || c === this.segurando) continue;
+        if (!c.pegavel || c === this.segurando || c.dono) continue;
         const r = this.remotos.get(c.id);
         if (r && r.segurado && r.ate > performance.now()) continue; // na mão de outra pessoa
         const d = this.centroDe(c, c0).distanceTo(mao) - c.raio;
@@ -280,6 +297,58 @@
       const q = this._q.setFromAxisAngle(new T.Vector3(0, 1, 0), m.rumo);
       c.obj.quaternion.slerp(q, k * 0.5);
     }
+    // ── o companheiro (js/companheiro.js) pega, leva e solta ──────────
+    /** O companheiro pega o corpo: ele passa a seguir a mão dele (dono.ondeSegura(alvo, c)). */
+    pegarPara(c, dono) {
+      if (!c || !c.pegavel || c.dono || c === this.segurando) return false;
+      const r = this.remotos.get(c.id);
+      if (r && r.segurado && r.ate > performance.now()) return false; // na mão de outra pessoa da sala
+      c.dono = dono;
+      c.dormindo = false; c.solto = false;
+      c.vel.set(0, 0, 0); c.giro.set(0, 0, 0);
+      this.meus.set(c.id, Infinity); // (numa sala, os outros veem o objeto ir junto)
+      return true;
+    }
+    /** O que o companheiro jogou para mim chegou perto da minha mão (e ela está livre)? Então pego. */
+    pegarNoAr(c, de) {
+      const m = this.mundo;
+      if (this.segurando || !m.andando || !m.palco.vrm || m.temItemNaMao()) return false;
+      const T = window.THREE, tmp = this.temp(), mao = this.minhaMao(tmp.mao), centro = this.centroDe(c, tmp.c0);
+      const peito = tmp.b.copy(m.palco.raiz.position).setY(m.palco.raiz.position.y + m.altura * 0.6);
+      // o caminho do quadro inteiro (de → centro): rápido, ele passaria pela mão entre um quadro e outro
+      const linha = tmp.linha || (tmp.linha = new T.Line3()), perto = tmp.perto2 || (tmp.perto2 = new T.Vector3());
+      linha.set(de || centro, centro);
+      const dMao = linha.closestPointToPoint(mao, true, perto).distanceTo(mao), dPeito = linha.closestPointToPoint(peito, true, perto).distanceTo(peito);
+      if (dMao > c.raio + 0.45 && dPeito > c.raio + 0.55) return false;
+      c.paraMim = 0;
+      this.segurando = c;
+      c.solto = false; c.dormindo = false;
+      c.vel.set(0, 0, 0); c.giro.set(0, 0, 0);
+      this.meus.set(c.id, Infinity);
+      m.palco.emit("fisica-pegou", { nome: c.obj.name, noAr: true });
+      return true;
+    }
+    /** O companheiro solta (vel: a velocidade de saída; sem ela, a que tinha; paraMim: jogou para eu pegar no ar). */
+    soltarDe(c, vel = null, paraMim = false) {
+      if (!c || !c.dono) return;
+      c.dono = null;
+      c.paraMim = paraMim ? 3 : 0; // segundos
+      c.semBot = 1.5;
+      if (vel) c.vel.copy(vel);
+      if (c.vel.length() > 2) c.giro.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(4);
+      c.solto = true; c.dormindo = false;
+      this.meus.set(c.id, performance.now() + 3000);
+    }
+    seguirDono(c, dt) {
+      const T = window.THREE, tmp = this.temp();
+      const alvo = c.dono.ondeSegura(tmp.mao, c), centro = this.centroDe(c, tmp.c0), k = 1 - Math.exp(-dt * 25);
+      const antes = tmp.a.copy(centro);
+      centro.lerp(alvo, k);
+      c.vel.copy(centro).sub(antes).multiplyScalar(1 / Math.max(1e-3, dt));
+      this.porCentro(c, centro);
+      c.obj.quaternion.slerp(this._q.setFromAxisAngle(tmp.n.set(0, 1, 0), c.dono.rumo || 0), k * 0.5);
+      void T;
+    }
     seguirRemoto(c, r, dt) {
       const k = 1 - Math.exp(-dt * 12), a = r.alvo;
       c.obj.position.lerp(a.p, k);
@@ -310,7 +379,7 @@
       for (const x of lista) {
         if (!Array.isArray(x) || x.length < 11) continue;
         const c = this.porId.get(String(x[0]));
-        if (!c || c === this.segurando) continue;
+        if (!c || c === this.segurando || c.dono) continue;
         const nums = x.slice(1, 11).map(Number);
         if (nums.some((v) => !Number.isFinite(v))) continue;
         this.meus.delete(c.id);

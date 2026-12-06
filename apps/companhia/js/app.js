@@ -53,7 +53,11 @@
         palco3d.mundo.podeVoar = () => !(sala && sala.dentro) || !!sala.chave;
         palco3d.emSala = () => !!(sala && sala.dentro); // com o site por cima, fora de uma sala o palco nem anima
         // as pessoas da sala são sólidas: ninguém atravessa ninguém
-        palco3d.mundo.outros = () => (sala && sala.dentro ? [...sala.remotos.values()].map((r) => ({ p: r.grupo.position, raio: Math.max(0.12, (r.altura || 1.65) * 0.16), altura: r.altura || 1.65, vel: r.velocidade || null, caido: r.estado === "caido" })) : []);
+        palco3d.mundo.outros = () => {
+          const lista = sala && sala.dentro ? [...sala.remotos.values()].map((r) => ({ p: r.grupo.position, raio: Math.max(0.12, (r.altura || 1.65) * 0.16), altura: r.altura || 1.65, vel: r.velocidade || null, caido: r.estado === "caido" })) : [];
+          const bot = palco3d.mundo.companheiro; // o companheiro (js/companheiro.js) também ocupa lugar
+          return bot && bot.ativo ? lista.concat(bot.comoPessoa()) : lista;
+        };
         videos.ligar(palco3d); // as telas de vídeo no cenário (js/video.js)
         ligarEfeitos(palco3d); // os efeitos de partículas na personagem (js/efeitos-particulas.js)
       }
