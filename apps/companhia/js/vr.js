@@ -51,7 +51,10 @@
     const T = window.THREE, v = () => new T.Vector3(), q = () => new T.Quaternion();
     k = { T, a: v(), b: v(), c: v(), d: v(), e: v(), u: v(), p: v(), w: v(), alvo: v(), f: v(), n: v(), x: v(), y: v(),
       q: q(), q2: q(), q3: q(), pq: q(), pi: q(), r: q(), m: new T.Matrix4(), m2: new T.Matrix4(), cima: new T.Vector3(0, 1, 0),
-      vira: new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), Math.PI) };
+      vira: new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), Math.PI),
+      // os da IK de cada quadro (a 72-90 quadros por segundo no óculos, criar objetos a cada quadro faz o coletor de lixo travar)
+      pe0: v(), pe1: v(), quer: q(), rq: q(), rqi: q(), canMao: q(), qMao: q(), alvoMao: v(), frente: v(), fora: v(), polo: v(),
+      loc: q(), eixo: v(), proj: v(), torcao: q(), meio: q(), h1: v(), h2: v(), h3: v() };
     return k;
   }
   /** Gira um osso por uma rotação dada no mundo (local ← pai⁻¹ · r · pai · local) e atualiza os filhos. */
@@ -467,7 +470,7 @@
     ik(dt) {
       const p = this.palco, vrm = p.vrm, h = vrm && vrm.humanoid;
       if (!h || !this.cab.ok) return;
-      const T = k.T, nos = p.nos, mundo = p.mundo;
+      const nos = p.nos, mundo = p.mundo;
       const cena = vrm.scene;
       cena.updateWorldMatrix(true, true);
       const qCena = cena.getWorldQuaternion(k.q2);
@@ -480,7 +483,7 @@
       this.queda += (queda - this.queda) * (1 - Math.exp(-dt * 12));
       this.abaixou = this.queda > 0.04 * p.altura;
       if (this.queda > 0.01 && nos.hips && PERNAS.every((n) => nos[n])) {
-        const pes = [nos.leftFoot.getWorldPosition(new T.Vector3()), nos.rightFoot.getWorldPosition(new T.Vector3())];
+        const pes = [nos.leftFoot.getWorldPosition(k.pe0), nos.rightFoot.getWorldPosition(k.pe1)];
         nos.hips.parent.getWorldScale(k.x);
         nos.hips.position.y -= this.queda / (k.x.y || 1);
         nos.hips.updateMatrixWorld(true);
@@ -495,7 +498,7 @@
         const raizQ = p.raiz.getWorldQuaternion(k.r);
         const can = k.q3.copy(raizQ).invert().multiply(qCab);
         const alvo = k.pq.copy(qCena).multiply(espelho(can)); // (pq é usado por porNoMundo: copia antes)
-        const quer = alvo.clone();
+        const quer = k.quer.copy(alvo);
         if (nos.neck) {
           nos.neck.parent.getWorldQuaternion(k.pi);
           const rel = k.pi.invert().multiply(quer); // pescoço · cabeça (locais)
@@ -505,7 +508,7 @@
         porNoMundo(nos.head, quer);
       }
       // 3. os braços: a mão vai para o controle (ou o pulso de verdade), virada como ele
-      const raizQ = p.raiz.getWorldQuaternion(new T.Quaternion()), raizQi = raizQ.clone().invert();
+      const raizQ = p.raiz.getWorldQuaternion(k.rq), raizQi = k.rqi.copy(raizQ).invert();
       for (const m of this.maos) {
         this.lerMao(m, dt);
         const l = m.lado;
@@ -515,25 +518,23 @@
         const s = l === "left" ? 1 : -1;
         // a rotação da mão, no espaço canônico: a frente da mão (do pulso aos dedos) e a palma
         const f1 = k.f.copy(m.frente).applyQuaternion(raizQi), n1 = k.n.copy(m.palma).applyQuaternion(raizQi);
-        const canMao = deBases(k.a.set(s, 0, 0), k.b.set(0, -1, 0), f1, n1, new T.Quaternion());
-        const qMao = new T.Quaternion().copy(qCena).multiply(espelho(canMao));
+        const canMao = deBases(k.a.set(s, 0, 0), k.b.set(0, -1, 0), f1, n1, k.canMao);
+        const qMao = k.qMao.copy(qCena).multiply(espelho(canMao));
         // o pulso: um pouco atrás do punho fechado (controle) ou o pulso de verdade (mãos)
         const comp = ossos[2].getWorldPosition(k.c).distanceTo(ossos[1].getWorldPosition(k.d)) * 0.28;
-        const alvo = new T.Vector3().copy(m.pos);
+        const alvo = k.alvoMao.copy(m.pos);
         if (!m.fonte.hand) alvo.addScaledVector(m.frente, -comp);
         // o cotovelo: para baixo, para trás e para fora
-        const frente = new T.Vector3(0, 0, 1).applyQuaternion(raizQ), fora = new T.Vector3(s, 0, 0).applyQuaternion(raizQ);
-        const polo = new T.Vector3(0, -1, 0).addScaledVector(frente, -0.45).addScaledVector(fora, 0.35);
+        const frente = k.frente.set(0, 0, 1).applyQuaternion(raizQ), fora = k.fora.set(s, 0, 0).applyQuaternion(raizQ);
+        const polo = k.polo.set(0, -1, 0).addScaledVector(frente, -0.45).addScaledVector(fora, 0.35);
         doisOssos(ossos[0], ossos[1], ossos[2], alvo, polo);
         // metade do giro do pulso vai para o antebraço (a mão não fica torcida)
         ossos[1].getWorldQuaternion(k.q3);
-        const local = k.q3.clone().invert().multiply(qMao);
-        const eixo = new T.Vector3(s, 0, 0);
-        if (p.v0) eixo.x = -eixo.x;
-        const giro = new T.Quaternion(local.x, local.y, local.z, local.w);
-        const proj = eixo.clone().multiplyScalar(eixo.dot(new T.Vector3(giro.x, giro.y, giro.z)));
-        const torcao = new T.Quaternion(proj.x, proj.y, proj.z, giro.w).normalize();
-        ossos[1].quaternion.multiply(new T.Quaternion().identity().slerp(torcao, 0.5));
+        const giro = k.loc.copy(k.q3).invert().multiply(qMao);
+        const eixo = k.eixo.set(p.v0 ? -s : s, 0, 0);
+        const proj = k.proj.copy(eixo).multiplyScalar(eixo.x * giro.x + eixo.y * giro.y + eixo.z * giro.z);
+        const torcao = k.torcao.set(proj.x, proj.y, proj.z, giro.w).normalize();
+        ossos[1].quaternion.multiply(k.meio.identity().slerp(torcao, 0.5));
         ossos[1].updateMatrixWorld(true);
         porNoMundo(ossos[2], qMao);
       }
@@ -554,9 +555,9 @@
         const j = m.mao.joints, w = j.wrist, meio = j["middle-finger-phalanx-proximal"], ind = j["index-finger-phalanx-proximal"], min = j["pinky-finger-phalanx-proximal"];
         if (!w || !meio || !ind || !min) { m.ok = false; return; }
         this.paraMundo(w.position, m.pos);
-        const pm = this.paraMundo(meio.position, new T.Vector3());
+        const pm = this.paraMundo(meio.position, k.h1);
         m.frente.subVectors(pm, m.pos).normalize();
-        const a = this.paraMundo(ind.position, new T.Vector3()).sub(this.paraMundo(min.position, new T.Vector3()));
+        const a = this.paraMundo(ind.position, k.h2).sub(this.paraMundo(min.position, k.h3));
         if (m.lado === "right") m.palma.crossVectors(a, m.frente); else m.palma.crossVectors(m.frente, a);
       } else {
         this.paraMundo(m.grip.position, m.pos);

@@ -160,6 +160,7 @@
       this._e = new T.Euler();
       this._seg = new T.Line3();
       this._caixa = new T.Box3();
+      this._raio = new T.Ray(); // os raios do quadro (o chão embaixo e a câmera contra as paredes), reutilizados
       // chão simples (quando não há cenário) e a sombra redonda embaixo da personagem
       this.chao = new T.GridHelper(60, 60, 0x8891a8, 0xb9c0d4);
       this.chao.material.transparent = true;
@@ -618,7 +619,9 @@
     alturaDoChao(p) {
       const T = window.THREE;
       if (!this.colisor) return 0;
-      const toque = this.colisor.geometry.boundsTree.raycastFirst(new T.Ray(this._v.set(p.x, p.y + this.altura * 0.5, p.z), this._v2.set(0, -1, 0)), T.DoubleSide);
+      this._raio.origin.set(p.x, p.y + this.altura * 0.5, p.z);
+      this._raio.direction.set(0, -1, 0);
+      const toque = this.colisor.geometry.boundsTree.raycastFirst(this._raio, T.DoubleSide);
       return toque ? toque.point.y : p.y;
     }
     /** A personagem é uma cápsula em pé; empurra para fora de tudo que ela encostar. */
@@ -723,7 +726,9 @@
         const direita = (this._dir = this._dir || new T.Vector3()).set(Math.cos(k.giro), 0, -Math.sin(k.giro));
         let afastar = lado;
         if (this.colisor) { // o ponto ao lado não entra numa parede
-          const toque = this.colisor.geometry.boundsTree.raycastFirst(new T.Ray(k.alvo.clone(), direita.clone().multiplyScalar(Math.sign(lado))), T.DoubleSide);
+          this._raio.origin.copy(k.alvo);
+          this._raio.direction.copy(direita).multiplyScalar(Math.sign(lado));
+          const toque = this.colisor.geometry.boundsTree.raycastFirst(this._raio, T.DoubleSide);
           if (toque && toque.distance < Math.abs(lado) + 0.15) afastar = Math.sign(lado) * Math.max(0, toque.distance - 0.15);
         }
         centro.addScaledVector(direita, afastar);
@@ -731,7 +736,9 @@
       let dist = ombro ? Math.max(0.8, (+this.cfg.ombroDistancia || 1.8)) * esc : k.dist;
       if (this.colisor) {
         // a câmera não atravessa as paredes: chega mais perto
-        const toque = this.colisor.geometry.boundsTree.raycastFirst(new T.Ray(centro, dir), T.DoubleSide);
+        this._raio.origin.copy(centro);
+        this._raio.direction.copy(dir);
+        const toque = this.colisor.geometry.boundsTree.raycastFirst(this._raio, T.DoubleSide);
         if (toque && toque.distance < dist + 0.2) dist = Math.max(0.25, toque.distance - 0.2);
       }
       cam.position.copy(centro).addScaledVector(dir, dist);
