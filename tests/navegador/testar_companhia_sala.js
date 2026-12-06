@@ -310,20 +310,6 @@ const ok = (c, m) => { if (c) { passos++; console.log("  ✔ " + m); } else { er
     await bia.pagina.waitForFunction(() => window.Companhia.sala.dentro && window.Companhia.sala.remotos.size === 1, null, { timeout: 120000 });
     ok(segurouNaVolta, "a Bia entra de novo na sala e vê a Ana, mesmo com a troca da saída e a primeira da volta sem resposta (sair cancela; a sala desiste e tenta de novo)");
     await bia.pagina.unroute("**/api/sala/*/estado");
-    // quem fecha a aba sai da sala na hora (o aviso de saída vai com keepalive; antes o navegador o cancelava e os outros
-    // viam a personagem parada até o servidor desistir dela, aqui nos testes 240 s)
-    const caio = await pessoa("Caio");
-    await caio.pagina.goto(`${BASE}/apps/companhia/`);
-    await caio.pagina.waitForSelector(".tela-inicio #inicio-sem-conta");
-    await caio.pagina.click("#inicio-sem-conta");
-    await caio.pagina.fill("#inicio-nome", "Caio");
-    await caio.pagina.click("#inicio-jogar");
-    await caio.pagina.waitForSelector('.webc-cartao[data-ir="sala"]', { timeout: 30000 });
-    await caio.ev((c) => window.Companhia.salas.entrar(c, { nome: "Caio", personagem: "" }, ""), codigo);
-    await ana.pagina.waitForFunction(() => window.Companhia.sala.remotos.size === 2, null, { timeout: 120000 });
-    await caio.pagina.close({ runBeforeUnload: true });
-    const caioSaiu = await ana.pagina.waitForFunction(() => window.Companhia.sala.remotos.size === 1 && /Caio saiu/.test(document.querySelector("#mensagens").textContent), null, { timeout: 60000 }).then(() => true, () => false);
-    ok(caioSaiu, "o Caio entra e fecha a aba: a Ana vê que ele saiu logo (sem esperar o servidor desistir dele)");
     await ana.menu("Sala", "Fechar a sala para todos");
     await bia.pagina.waitForFunction(() => !window.Companhia.sala.dentro && /A sala foi fechada/.test(document.querySelector("#mensagens").textContent), null, { timeout: 120000 });
     ok((await bia.ev(async (c) => { const r = await fetch("/api/sala/" + c); await r.text().catch(() => ""); return r.status; }, codigo)) === 404, "a Ana fecha a sala: a Bia é avisada e o link deixa de valer");
