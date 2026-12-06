@@ -211,6 +211,8 @@
       this.ativo = false;
       if (!palco) return;
       const cam = palco.camera, r = palco.renderer;
+      for (const m of this.maos || []) this.soltarMao(m);
+      this.maos = [];
       if (this.rig) {
         this.rig.remove(cam);
         palco.cena.remove(this.rig);
@@ -255,13 +257,23 @@
       marca.name = "vr-marca-mao";
       grip.add(marca);
       m.marca = marca;
-      raio.addEventListener("connected", (e) => { m.fonte = e.data || null; if (m.fonte && m.fonte.handedness && m.fonte.handedness !== "none") m.lado = m.fonte.handedness; });
-      raio.addEventListener("disconnected", () => { m.fonte = null; m.ok = false; if (this.segurando === m) this.soltar(m); });
-      raio.addEventListener("selectstart", () => this.selecionar(m, true));
-      raio.addEventListener("selectend", () => this.selecionar(m, false));
-      raio.addEventListener("squeezestart", () => this.pegar(m));
-      raio.addEventListener("squeezeend", () => { if (this.segurando === m) this.soltar(m); });
+      // (o three.js devolve os mesmos controles a cada sessão: os ouvintes e as peças saem no limpar, senão a cada vez
+      // no VR somavam mais um raio, mais uma bolinha e mais um gatilho apontando para a mão da sessão anterior)
+      m.ouvintes = [
+        ["connected", (e) => { m.fonte = e.data || null; if (m.fonte && m.fonte.handedness && m.fonte.handedness !== "none") m.lado = m.fonte.handedness; }],
+        ["disconnected", () => { m.fonte = null; m.ok = false; if (this.segurando === m) this.soltar(m); }],
+        ["selectstart", () => this.selecionar(m, true)],
+        ["selectend", () => this.selecionar(m, false)],
+        ["squeezestart", () => this.pegar(m)],
+        ["squeezeend", () => { if (this.segurando === m) this.soltar(m); }],
+      ];
+      for (const [nome, f] of m.ouvintes) raio.addEventListener(nome, f);
       return m;
+    }
+    /** Solta uma mão: os ouvintes do controle e as peças que pusemos nele (o raio e a bolinha). */
+    soltarMao(m) {
+      for (const [nome, f] of m.ouvintes || []) m.raio.removeEventListener(nome, f);
+      for (const o of [m.linha, m.marca]) { if (!o) continue; if (o.parent) o.parent.remove(o); o.geometry.dispose(); o.material.dispose(); }
     }
     /** O gatilho (ou a pinça): no painel, aperta o botão; fora dele, com as mãos de verdade, pega; com um item na mão, usa. */
     selecionar(m, apertou) {
