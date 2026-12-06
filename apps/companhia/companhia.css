@@ -612,7 +612,7 @@
   .webc-painel-titulo { border-right-width: 4px; padding-right: 10px; }
   .webc-busca { min-width: 0; flex: 1 1 140px; }
   .webc-grade { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
-  .webc-conteudo .loja.em-pagina { border-radius: 28px 28px 0 0; }
+  .webc-conteudo .loja.em-pagina, .webc-conteudo .webc-painel { border-radius: 28px 28px 0 0; }
 }
 
 /* ── o perfil ── */
@@ -1175,7 +1175,9 @@ html[data-reduzir] .webc-bolha, html[data-reduzir] .webc-bolha-texto, html[data-
 @container (max-width: 210px) { .webc-item-numeros .webc-baixados { display: none; } }
 
 /* ── Estúdio de itens (a página CRIAR) ── */
-.estudio-itens .webc-painel-topo { flex-wrap: wrap; }
+/* o mesmo respiro e os mesmos cantos da loja e da sala (antes o título encostava na borda e o canto cortava o "CRIAR") */
+.estudio-itens { padding: clamp(16px, 2.6vw, 44px); padding-bottom: 60px; }
+.estudio-itens .webc-painel-topo { flex-wrap: wrap; padding-bottom: 18px !important; }
 .estudio-nome { min-width: 0; flex: 0 1 280px; font: inherit; font-size: 1.3rem; font-weight: 700; padding: 6px 12px; border-radius: 12px; border: 2px solid transparent; background: var(--hover); color: var(--text); }
 .estudio-nome:focus { outline: none; border-color: var(--text); }
 .estudio-aviso { margin: 0 0 14px; padding: 10px 14px; border-radius: 12px; background: var(--hover); }
