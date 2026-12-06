@@ -25,7 +25,7 @@ const erros = [];
 let passos = 0;
 const ok = (c, m) => { if (c) { passos++; console.log("  ✔ " + m); } else { erros.push(m); console.log("  ✖ " + m); } };
 
-const G = { prefab: "b1".padEnd(32, "1"), pegadas: "b2".padEnd(32, "2"), matChama: "b3".padEnd(32, "3"), matFumaca: "b4".padEnd(32, "4"), matVidro: "b5".padEnd(32, "5"),
+const G = { cometa: "bc".padEnd(32, "c"), matRastro: "bd".padEnd(32, "d"), prefab: "b1".padEnd(32, "1"), pegadas: "b2".padEnd(32, "2"), matChama: "b3".padEnd(32, "3"), matFumaca: "b4".padEnd(32, "4"), matVidro: "b5".padEnd(32, "5"),
   texChama: "b6".padEnd(32, "6"), texFumaca: "b7".padEnd(32, "7"), vidro: "b8".padEnd(32, "8"), ctrl: "b9".padEnd(32, "9"), cena: "ba".padEnd(32, "a"), matPegada: "bb".padEnd(32, "b") };
 const CAB = "%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n";
 const constante = (k) => `      serializedVersion: 2\n      minMaxState: 0\n      scalar: ${k}\n      minScalar: ${k}\n`;
@@ -40,12 +40,13 @@ function sistema(id, go, o) {
     `  moveWithTransform: ${o.mundo ? 1 : 0}\n  scalingMode: ${o.escala ?? 1}\n  startDelay:\n${constante(0)}` +
     `  InitialModule:\n    serializedVersion: 3\n    enabled: 1\n    startLifetime:\n${o.vida || constante(0.6)}    startSpeed:\n${o.velocidade || constante(3)}    startColor:\n${o.cor || cor(1, 0.5, 0.1)}    startSize:\n${o.tamanho || constante(0.2)}` +
     `    startRotation:\n${constante(0)}    gravityModifier:\n${constante(o.gravidade ?? 0)}    maxNumParticles: ${o.max ?? 200}\n    size3D: 0\n    rotation3D: ${o.giro3d ? 1 : 0}\n` + (o.giro3d ? `    startRotationX:\n${constante(1.5707963)}    startRotationY:\n${constante(0)}` : "") +
-    `  ShapeModule:\n    serializedVersion: 6\n    enabled: ${o.forma === undefined ? 1 : o.forma ? 1 : 0}\n    type: ${o.forma ?? 4}\n    angle: 12\n    length: 5\n    radiusThickness: 1\n    m_Position: {x: 0, y: 0, z: 0}\n    m_Rotation: {x: 0, y: 0, z: 0}\n    m_Scale: {x: 1, y: 1, z: 1}\n    radius:\n      value: 0.05\n    arc:\n      value: 360\n` +
+    `  ShapeModule:\n    serializedVersion: 6\n    enabled: ${o.forma === undefined ? 1 : o.forma ? 1 : 0}\n    type: ${o.forma ?? 4}\n    angle: 12\n    length: 5\n    radiusThickness: 1\n    m_Position: {x: 0, y: 0, z: 0}\n    m_Rotation: {x: 0, y: 0, z: 0}\n    m_Scale: {x: 1, y: 1, z: 1}\n    radius:\n      value: ${o.raio ?? 0.05}\n    arc:\n      value: 360\n` +
     `  EmissionModule:\n    enabled: 1\n    serializedVersion: 4\n    rateOverTime:\n${constante(o.taxa ?? 0)}    rateOverDistance:\n${constante(0)}    m_BurstCount: ${o.rajada ? 1 : 0}\n    m_Bursts:\n` +
     (o.rajada ? `    - serializedVersion: 2\n      time: 0\n      countCurve:\n${constante(o.rajada).replace(/^(?=.)/gm, "  ")}      cycleCount: 0\n      repeatInterval: 0.2\n      probability: 1\n` : "") +
     `  SizeModule:\n    enabled: 1\n    curve:\n${curvaDesce}    separateAxes: 0\n` +
     `  ColorModule:\n    enabled: 1\n    gradient:\n      serializedVersion: 2\n      minMaxState: 1\n      maxGradient:\n        serializedVersion: 2\n        key0: {r: 1, g: 1, b: 1, a: 1}\n        key1: {r: 1, g: 1, b: 1, a: 0}\n        ctime0: 0\n        ctime1: 65535\n        atime0: 0\n        atime1: 65535\n        m_Mode: 0\n        m_NumColorKeys: 2\n        m_NumAlphaKeys: 2\n` +
     (o.colisao ? `  CollisionModule:\n    enabled: 1\n    serializedVersion: 4\n    type: 1\n    collisionMode: 0\n    m_Planes: []\n    m_Dampen:\n${constante(0)}    m_Bounce:\n${constante(0.5)}    m_EnergyLossOnCollision:\n${constante(0)}    minKillSpeed: 0\n    radiusScale: 1\n` : "") +
+    (o.extra || "") +
     `  SubModule:\n    serializedVersion: 2\n    enabled: ${subs ? 1 : 0}\n    subEmitters:\n${subs}`;
 }
 function desenho(id, go, modo, mat, extra = "") {
@@ -97,6 +98,36 @@ function cenaComParticulas() {
   d.push(sistema(902, 900, { taxa: 30, forma: 0, velocidade: constante(1) }), desenho(903, 900, 0, G.matChama));
   return CAB + d.join("");
 }
+/** O cometa: a cabeça com rastro (um por partícula), luz (o módulo Lights com um Light do prefab) e ruído; e a fita (Ribbon) girando (orbital). */
+function prefabCometa() {
+  const d = [];
+  const RASTRO = (modo) => `  TrailModule:\n    enabled: 1\n    mode: ${modo}\n    ratio: 1\n    lifetime:\n${constante(1)}    minVertexDistance: 0.05\n    textureMode: 0\n    ribbonCount: 1\n    worldSpace: 0\n    dieWithParticles: 1\n    sizeAffectsWidth: 1\n    sizeAffectsLifetime: 0\n    inheritParticleColor: 1\n` +
+    `    colorOverLifetime:\n${cor(1, 1, 1)}    widthOverTrail:\n${constante(1)}    colorOverTrail:\n${cor(1, 1, 1)}`;
+  const LUZES = `  LightsModule:\n    enabled: 1\n    ratio: 1\n    light: {fileID: 820}\n    randomDistribution: 0\n    color: 1\n    range: 0\n    intensity: 0\n    rangeCurve:\n${constante(1)}    intensityCurve:\n${constante(1)}    maxLights: 2\n`;
+  const RUIDO = `  NoiseModule:\n    enabled: 1\n    strength:\n${constante(1.5)}    strengthY:\n${constante(1)}    strengthZ:\n${constante(1)}    separateAxes: 0\n    frequency: 2\n    damping: 0\n    octaves: 2\n    octaveMultiplier: 0.5\n    octaveScale: 2\n    scrollSpeed:\n${constante(1)}    positionAmount:\n${constante(1)}    rotationAmount:\n${constante(0)}    sizeAmount:\n${constante(0)}`;
+  const ORBITAL = `  VelocityModule:\n    enabled: 1\n    x:\n${constante(0)}    y:\n${constante(0)}    z:\n${constante(0)}    orbitalX:\n${constante(0)}    orbitalY:\n${constante(3)}    orbitalZ:\n${constante(0)}    radial:\n${constante(0)}    speedModifier:\n${constante(1)}    inWorldSpace: 0\n`;
+  const dois = (id, go, modo, a, b) => `--- !u!199 &${id}\nParticleSystemRenderer:\n  m_GameObject: {fileID: ${go}}\n  m_Enabled: 1\n  m_Materials:\n  - ${a ? `{fileID: 2100000, guid: ${a}, type: 2}` : "{fileID: 0}"}\n  - {fileID: 2100000, guid: ${b}, type: 2}\n  m_RenderMode: ${modo}\n  m_LengthScale: 2\n  m_MaxParticleSize: 0.5\n`;
+  objeto(d, { go: 800, tr: 801, nome: "Cometa" });
+  objeto(d, { go: 802, tr: 803, nome: "Cabeca", pai: 801, comps: [804, 805] });
+  d.push(sistema(804, 802, { taxa: 20, mundo: 1, vida: constante(1), velocidade: constante(2), tamanho: constante(0.2), extra: RASTRO(0) + LUZES + RUIDO }), dois(805, 802, 0, G.matChama, G.matRastro));
+  objeto(d, { go: 806, tr: 807, nome: "Fita", pai: 801, comps: [808, 809], pos: [0, 1, 0] });
+  d.push(sistema(808, 806, { taxa: 30, vida: constante(1.5), velocidade: constante(0), raio: 0.4, tamanho: constante(0.1), extra: RASTRO(1) + ORBITAL }), dois(809, 806, 5, null, G.matRastro));
+  objeto(d, { go: 818, tr: 819, nome: "Luz", pai: 801, ativo: 0, comps: [820] });
+  d.push(`--- !u!108 &820\nLight:\n  m_GameObject: {fileID: 818}\n  m_Enabled: 1\n  m_Type: 2\n  m_Color: {r: 1, g: 0.2, b: 0.1, a: 1}\n  m_Intensity: 3\n  m_Range: 2\n`);
+  return CAB + d.join("");
+}
+function pacoteCometa() {
+  const branco = png(16, 16, (x, y) => { const r = Math.hypot(x - 7.5, y - 7.5) / 8; return [255, 255, 255, Math.max(0, Math.round(255 * (1 - r)))]; }, true);
+  const faixa = png(16, 4, () => [255, 255, 255, 255], true);
+  const embutido = (id) => `{fileID: ${id}, guid: 0000000000000000f000000000000000, type: 0}`;
+  return unityPackage([
+    { caminho: "Assets/Cometa/Cometa.prefab", dados: prefabCometa(), guid: G.cometa },
+    { caminho: "Assets/Cometa/Chama.mat", dados: material("Chama", embutido(200), G.texChama), guid: G.matChama },
+    { caminho: "Assets/Cometa/Rastro.mat", dados: material("Rastro", embutido(200), G.texFumaca), guid: G.matRastro },
+    { caminho: "Assets/Cometa/chama.png", dados: branco, guid: G.texChama },
+    { caminho: "Assets/Cometa/faixa.png", dados: faixa, guid: G.texFumaca },
+  ]);
+}
 function pacoteEfeitos() {
   const branco = png(16, 16, (x, y) => { const r = Math.hypot(x - 7.5, y - 7.5) / 8; return [255, 255, 255, Math.max(0, Math.round(255 * (1 - r)))]; }, true);
   const mascara = png(16, 16, (x, y) => { const v = Math.max(0, Math.round(255 * (1 - Math.hypot(x - 7.5, y - 7.5) / 8))); return [v, v, v]; }); // sem alfa: fundo preto
@@ -126,7 +157,7 @@ function pacoteCena() {
 (async () => {
   const boneco = path.join(PASTA, "boneco-vrm0.vrm");
   fs.writeFileSync(boneco, bonecoVRM0());
-  const pacote = pacoteEfeitos(), cena = pacoteCena();
+  const pacote = pacoteEfeitos(), cena = pacoteCena(), cometa = pacoteCometa();
 
   const navegador = await chromium.launch({ args: ["--autoplay-policy=no-user-gesture-required"] });
   const contexto = await navegador.newContext({ viewport: { width: 1200, height: 800 }, locale: "pt-BR" });
@@ -230,7 +261,7 @@ function pacoteCena() {
     ok(comPunho.desenhadas.includes("Chama") && comPunho.desenhadas.includes("Fumaca"), `desenhadas por instâncias: ${comPunho.desenhadas.join(", ")}`);
     ok(comPunho.dist < 0.25 && Math.abs(comPunho.meio + 0.8) < 1e-3, `presa na cabeça (o meio dos emissores no osso: desloca ${comPunho.meio.toFixed(2)} m, a ${comPunho.dist.toFixed(2)} m da cabeça)`);
     ok(comPunho.frente > 0.1, `a chama vai para a frente da personagem (${comPunho.frente.toFixed(2)} m em média)`);
-    ok(comPunho.vidroVisivel === false, "o sistema de GrabPass vive, mas não desenha");
+    ok(comPunho.vidroVisivel === true, "o sistema de GrabPass agora desenha (o vidro que entorta o fundo)");
     ok(Math.abs(comPunho.tamFumaca - 0.5) < 0.01, `a escala de hierarquia: a fumaça de 1 m nasce com 0,5 m (${comPunho.tamFumaca.toFixed(3)})`);
     await esperar(800);
     const faiscas = await ev((id) => window.Companhia.palco.efeitos.vivos.get(id).ef.sistemas.find((s) => s.def.nome === "Faiscas").n, fogo.id);
@@ -282,6 +313,69 @@ function pacoteCena() {
     await esperar(300);
     ok((await ev(async () => (await C.efeitosParticulas.lista()).length)) === 1, "Apagar tira o efeito da biblioteca");
     await pagina.click('.lnux-dialogo footer button:text-is("Fechar")');
+
+    // ── rastros, luzes, ruído e orbital (o cometa) ──
+    const lidoCometa = await ev(async (b64) => {
+      const arq = await C.lerUnityPackage(new Blob([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))]));
+      const r = C.particulas.ler(await arq.get([...arq.keys()].find((n) => n.endsWith("Cometa.prefab"))).text()), por = (n) => r.sistemas.find((s) => s.nome === n);
+      const ca = por("Cabeca"), fi = por("Fita");
+      return { rastro: ca.rastro && !ca.rastro.fita && ca.rastro.tamLargura, fita: fi.rastro && fi.rastro.fita, mats: fi.desenho.materiais, modoFita: fi.desenho.modo,
+        luz: ca.luzes && ca.luzes.luz, maxLuzes: ca.luzes && ca.luzes.max, ruido: ca.ruido && [ca.ruido.oitavas, ca.ruido.freq, ca.ruido.posicao.k].join(","), orbital: fi.velocidadeVida && fi.velocidadeVida.orbital[1].k };
+    }, cometa.toString("base64"));
+    ok(lidoCometa.rastro && lidoCometa.fita && lidoCometa.mats[0] === null && lidoCometa.mats[1] && lidoCometa.modoFita === "nenhum", "o leitor: o rastro (por partícula e em fita) e o material do rastro (o segundo do renderer)");
+    ok(lidoCometa.luz && Math.abs(lidoCometa.luz.intensidade - 3) < 1e-6 && lidoCometa.luz.alcance === 2 && lidoCometa.luz.cor[1] < 0.3 && lidoCometa.maxLuzes === 2, `o módulo Lights aponta para o Light do prefab (${JSON.stringify(lidoCometa.luz)})`);
+    ok(lidoCometa.ruido === "2,2,1" && lidoCometa.orbital === 3, `o ruído (oitavas, frequência, quanto mexe: ${lidoCometa.ruido}) e o orbital (${lidoCometa.orbital} rad/s)`);
+    const vivoCometa = await ev(async (b64) => {
+      const r = await C.efeitosParticulas.importar(new Map([["Cometa.unitypackage", new Blob([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))])]]));
+      const id = r.novos[0].id, p = window.Companhia.palco;
+      await C.efeitosParticulas.definirLugar(id, "raiz");
+      await p.efeitos.ligar(id, true);
+      const v = p.efeitos.vivos.get(id), fita = v.ef.sistemas.find((s) => s.def.nome === "Fita");
+      const antes = fita.n ? [fita.pos[0], fita.pos[2]] : null;
+      await new Promise((ok) => setTimeout(ok, 1500));
+      const ca = v.ef.sistemas.find((s) => s.def.nome === "Cabeca"), T = window.THREE;
+      const luzes = (p.cena.userData.luzesParticulas || []).filter((l) => l.luz.intensity > 0);
+      const perto = luzes.every((l) => { let m = Infinity; const w = new T.Vector3(); for (let i = 0; i < ca.n; i++) m = Math.min(m, w.set(ca.pos[i * 3], ca.pos[i * 3 + 1], ca.pos[i * 3 + 2]).distanceTo(l.luz.position)); return m < 0.05; });
+      // o orbital: sem velocidade própria, a mesma partícula (achada pelo instante em que nasceu) anda de lado
+      let k = 0; for (let i = 1; i < fita.n; i++) if (fita.nasc[i] > fita.nasc[k]) k = i;
+      const marca = fita.nasc[k], p0 = [fita.pos[k * 3], fita.pos[k * 3 + 2]];
+      await new Promise((ok) => setTimeout(ok, 300));
+      const j = Array.from(fita.nasc.slice(0, fita.n)).indexOf(marca);
+      const andou = j < 0 ? 0 : Math.hypot(fita.pos[j * 3] - p0[0], fita.pos[j * 3 + 2] - p0[1]);
+      return { id, rastros: ca.rastrosFeitos, fita: fita.rastrosFeitos, semParticulas: !fita.malha, luzes: luzes.length, vermelha: luzes.every((l) => l.luz.color.r > l.luz.color.g * 3), perto, distancia: luzes.map((l) => l.luz.distance), andou,
+        larguras: ca.rMalha ? Array.from(ca.rLarg.array.slice(0, 4)) : [], drawRange: ca.rMalha && ca.rMalha.geometry.drawRange.count };
+    }, cometa.toString("base64"));
+    ok(vivoCometa.rastros > 10 && vivoCometa.drawRange > 0 && vivoCometa.larguras[0] > 0, `os rastros atrás das partículas (${vivoCometa.rastros} pedaços; a largura vem do tamanho: ${vivoCometa.larguras[0] && vivoCometa.larguras[0].toFixed(2)})`);
+    ok(vivoCometa.fita > 5 && vivoCometa.semParticulas && vivoCometa.andou > 0.1, `a fita liga as partículas (${vivoCometa.fita} pedaços), sem desenhar as partículas (material vazio), girando pelo orbital (${vivoCometa.andou.toFixed(2)} m)`);
+    ok(vivoCometa.luzes === 2 && vivoCometa.vermelha && vivoCometa.perto && vivoCometa.distancia.every((d) => Math.abs(d - 2) < 1e-3), `as luzes: 2 (o máximo do módulo), vermelhas como o Light, em cima das partículas, alcance 2 m`);
+    await ev(async (id) => window.Companhia.palco.efeitos.ligar(id, false), vivoCometa.id);
+    await esperar(1800);
+    const apagou = await ev(() => (window.Companhia.palco.cena.userData.luzesParticulas || []).every((l) => l.luz.intensity === 0 && !l.dono));
+    ok(apagou, "desligado (e sem partículas), as luzes apagam e voltam para a cena");
+
+    // ── o vidro (GrabPass): numa tela própria, o fundo listrado entorta onde a partícula está ──
+    const vidro = await ev(async () => {
+      const T = window.THREE, tela = document.createElement("canvas"); tela.width = tela.height = 96;
+      const r = new T.WebGLRenderer({ canvas: tela, antialias: false, preserveDrawingBuffer: true }); r.setSize(96, 96, false);
+      const cena = new T.Scene(), cam = new T.PerspectiveCamera(50, 1, 0.1, 100); cam.position.set(0, 0, 3);
+      const N = 64, px = new Uint8Array(N * N * 4); for (let i = 0; i < N * N; i++) { const v = (i % N) % 8 < 4 ? 255 : 0; px.set([v, v, v, 255], i * 4); }
+      const listras = new T.DataTexture(px, N, N); listras.needsUpdate = true;
+      const fundo = new T.Mesh(new T.PlaneGeometry(6, 6), new T.MeshBasicMaterial({ map: listras })); fundo.position.z = -1; cena.add(fundo);
+      const prefab = `%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n--- !u!1 &1\nGameObject:\n  m_Name: Vidro\n  m_IsActive: 1\n--- !u!4 &2\nTransform:\n  m_GameObject: {fileID: 1}\n  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}\n  m_LocalPosition: {x: 0, y: 0, z: 0}\n  m_LocalScale: {x: 1, y: 1, z: 1}\n  m_Father: {fileID: 0}\n` +
+        `--- !u!198 &3\nParticleSystem:\n  m_GameObject: {fileID: 1}\n  lengthInSec: 5\n  looping: 1\n  moveWithTransform: 0\n  InitialModule:\n    enabled: 1\n    startLifetime:\n      minMaxState: 0\n      scalar: 100\n    startSpeed:\n      minMaxState: 0\n      scalar: 0\n    startSize:\n      minMaxState: 0\n      scalar: 2\n    maxNumParticles: 1\n  EmissionModule:\n    enabled: 1\n    rateOverTime:\n      minMaxState: 0\n      scalar: 100\n` +
+        `--- !u!199 &4\nParticleSystemRenderer:\n  m_GameObject: {fileID: 1}\n  m_Enabled: 1\n  m_Materials:\n  - {fileID: 2100000, guid: 99999999999999999999999999999999, type: 2}\n  m_RenderMode: 0\n  m_MaxParticleSize: 5\n`;
+      const def = C.particulas.ler(prefab);
+      const ef = new C.particulas.Efeito(def, { cena, materiais: { "99999999999999999999999999999999": { mistura: "distorcer", cor: [1, 1, 1, 1], textura: null, forca: 0.12 } } });
+      cena.add(ef.raiz); ef.atualizar(0.05, {}); ef.atualizar(0.05, {});
+      const ler = () => { r.render(cena, cam); const c = document.createElement("canvas"); c.width = c.height = 96; const g = c.getContext("2d"); g.drawImage(tela, 0, 0); return g.getImageData(0, 0, 96, 96).data; };
+      const com = ler(); ef.sistemas[0].malha.visible = false; const sem = ler();
+      let dif = 0, difBorda = 0;
+      for (let y = 0; y < 96; y++) for (let x = 0; x < 96; x++) { const i = (y * 96 + x) * 4, d = Math.abs(com[i] - sem[i]) > 60; if (d) { const m = Math.hypot(x - 48, y - 48); if (m < 30) dif++; else difBorda++; } }
+      const ligado = ef.sistemas[0].material.uniforms.ligado.value;
+      ef.descartar(); r.dispose();
+      return { n: def.sistemas[0] && ef.sistemas[0].n, dif, difBorda, ligado };
+    });
+    ok(vidro.ligado && vidro.dif > 150 && vidro.difBorda < vidro.dif / 4, `o vidro copia a tela e entorta o fundo no meio da partícula (${vidro.dif} pixels mudaram no meio, ${vidro.difBorda} longe dela)`);
 
     // ── o mapa: a cena do Unity com um ParticleSystem ──
     const mapa = await ev(async (b64) => {

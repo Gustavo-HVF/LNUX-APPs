@@ -803,12 +803,24 @@ O motor (`js/particulas.js`) é nosso, feito com instâncias do three.js: duraç
 espaço local ou do mundo, escala (hierarquia, local), vida, velocidade, tamanho (3D), giro, cor, gravidade, máximo;
 emissão por segundo, por distância e rajadas (ciclos, intervalo, chance); formas (esfera, meia esfera, cone, cone
 com volume, caixa, círculo, borda); velocidade, força e limite de velocidade ao longo da vida, cor, tamanho e giro
-ao longo da vida, um ruído simples; colisão com o chão do mapa (ou com os planos do prefab), com quique;
+ao longo da vida, orbital e radial (girar em volta do centro, afastar ou aproximar); o ruído de verdade (um campo
+3D com oitavas, frequência, rolagem, amortecer, eixos separados, e o quanto mexe a posição, o giro e o tamanho); colisão com o chão do mapa (ou com os planos do prefab), com quique;
 sub-emissores (nascer, colisão, morte); folha de quadros (texture sheet); desenho virado para a câmera, esticado,
 deitado, em pé e de malha (as malhas prontas do Unity). As curvas e os degradês do Unity (constante, curva, entre
 duas, aleatório) são lidos como no Unity. As misturas vêm do shader: os embutidos pelo número e o `_Mode`, os
 antigos de partícula (`_TintColor`, dobrado), os do pacote pela linha `Blend`, e, se o shader não veio, o
 `_SrcBlend`/`_DstBlend` do material; uma máscara sem alfa (fundo preto) usa a luz como alfa.
+
+- **Rastros (Trails)**: um rastro atrás de cada partícula, ou uma **fita** (Ribbon) ligando as partículas pela
+  ordem em que nasceram (várias fitas, se o módulo pedir); a vida, a distância mínima entre os pontos, a largura e a
+  cor ao longo do rastro, a largura pelo tamanho, herdar a cor, e a textura esticada ou repetida. O material do rastro
+  é o segundo do renderer; sem o primeiro, só o rastro aparece.
+- **Luzes (Lights)**: o módulo Lights acende luzes de verdade (do three.js) nas partículas, com a cor, o alcance e
+  a força do Light do prefab (multiplicados pela cor, pelo tamanho e pelo alfa da partícula, se o módulo pedir).
+  A cena tem um conjunto fixo de luzes (6; 2 no celular e no Quest), emprestadas a até 3 por sistema, para o shader
+  não recompilar.
+- **Vidro (GrabPass)**: os shaders que entortam o fundo (calor, buraco negro, água) copiam a tela e desenham a cópia
+  deslocada pela textura normal (ou de ruído) do material, ou como uma lente, se não houver textura.
 
 ### Cenário e andar
 
@@ -1313,7 +1325,7 @@ python3 tests/testar_navegador.py companhia_sketchfab  # Sketchfab de mentira: b
 python3 tests/testar_navegador.py companhia_ik  # IK das pernas: um pé no degrau e o outro no piso, a rampa e a opção de desligar
 python3 tests/testar_navegador.py companhia_vr  # o VR com um óculos de mentira: cabeça, tamanho, mãos e dedos, andar, abaixar, painel, bate-papo, mãos de verdade
 python3 tests/testar_navegador.py companhia_quest  # PC → Meta Quest: medir, juntar malhas, atlas, reduzir triângulos, expressões, VRM 0.x e 1.0
-python3 tests/testar_navegador.py companhia_particulas  # partículas: o leitor, os materiais, importar, o menu, o punho (Z), as pegadas, a sala e o mapa
+python3 tests/testar_navegador.py companhia_particulas  # partículas: o leitor, os materiais, importar, o menu, o punho (Z), as pegadas, rastros, fita, luzes, ruído, orbital, o vidro, a sala e o mapa
 ```
 
 O `companhia_sala` abre dois navegadores: um cria a sala com um cenário, o outro entra pelo link, e os dois se
@@ -1348,10 +1360,11 @@ na hora. Se o aparelho tiver o Blender (ou o módulo `bpy`), ele confere também
 - **PC → Meta Quest**: sai um `.vrm` leve, não o pacote do VRChat para Android (esse só o Unity gera); as malhas
   sem pele (presas num osso pelo nó) não são juntadas às outras, e a classificação é uma estimativa parecida com a do
   VRChat (a memória das texturas conta ~1 byte por pixel, como as comprimidas do Quest).
-- **Partículas**: ainda não fazem rastros (Trails), luzes (Lights), o ruído de verdade (é um ruído simples), as
-  colisões com as paredes (só com o chão) e os shaders que entortam o fundo (GrabPass: o sistema vive, mas não
-  aparece). Os shaders próprios do pacote não rodam nas partículas: fica a mistura deles (somar, transparente,
-  multiplicar) com a cor e a textura. A forma de malha (Mesh/Skinned Mesh) vira esfera, e o "punho" vale para o
+- **Partículas**: ainda não fazem as colisões com as paredes (só com o chão); o vidro (GrabPass) não aparece no VR
+  (lá não dá para copiar a tela); os rastros morrem junto com a partícula, mesmo quando o módulo pede para ficarem
+  (`dieWithParticles` desligado). Os shaders próprios do pacote não rodam nas partículas: fica a mistura deles (somar, transparente,
+  multiplicar) com a cor e a textura (e os que processam a tela inteira, como a água "fluida" que desenha dados
+para um GrabPass seguinte, ficam invisíveis). A forma de malha (Mesh/Skinned Mesh) vira esfera, e o "punho" vale para o
   pacote todo (não para cada prefab).
 - **Movimentos `.vmd`** (MikuMikuDance) não abrem; converta para `.vrma`, `.fbx` ou `.bvh`. Dos `.anim` do Unity,
   só os Humanoid em texto (os de objetos, rosto ou parâmetros, os comprimidos e os binários ficam de fora).
