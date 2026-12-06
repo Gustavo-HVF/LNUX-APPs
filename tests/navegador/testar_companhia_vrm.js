@@ -234,6 +234,19 @@ function zip(arquivos) {
     const volta = await ev(() => { const a = window.Companhia.atual, r = a.roupas.find((x) => x.id === a.roupaAtual); return { roupas: a.roupas.map((x) => x.nome), tex: Object.keys(r.texturas), variacoes: (a.variacoes || []).length }; });
     ok(volta.roupas.length === 2 && volta.variacoes === 2, `exportar (ZIP com as roupas e as texturas) e importar de volta: ${JSON.stringify(volta)}`);
 
+    // ── trocar de personagem no meio do carregamento: vale a última escolhida (a primeira, mais lenta, desiste) ──
+    const troca = await ev(async () => {
+      const [a, b] = (await window.C.listarPersonagens()).map((p) => p.id), ler = window.C.lerPersonagem;
+      window.C.lerPersonagem = async (id) => { const p = await ler(id); if (id === a) await new Promise((ok) => setTimeout(ok, 1200)); return p; }; // a primeira demora
+      const pa = window.Companhia.abrirPersonagem(a, { saudar: false });
+      await new Promise((ok) => setTimeout(ok, 30));
+      await Promise.all([pa, window.Companhia.abrirPersonagem(b, { saudar: false })]);
+      window.C.lerPersonagem = ler;
+      const P = window.Companhia.palco;
+      return { esperado: b, atual: window.Companhia.atual && window.Companhia.atual.id, palco: P.personagem && P.personagem.id, modelo: !!P.vrm, carregando: !document.getElementById("palco-carregando").hidden };
+    });
+    ok(troca.atual === troca.esperado && troca.palco === troca.esperado && troca.modelo && !troca.carregando, `trocar de personagem enquanto a anterior carrega: fica a última escolhida (${JSON.stringify(troca)})`);
+
     ok(consola.length === 0, "sem erros no console" + (consola.length ? ": " + consola.slice(0, 3).join(" | ") : ""));
     await pagina.screenshot({ path: path.join(PASTA, "companhia-vrm-2.png") });
   } catch (e) {

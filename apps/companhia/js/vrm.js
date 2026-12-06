@@ -723,6 +723,8 @@
       for (const [peca, blob] of Object.entries(roupa.texturas || {})) await this.trocarTextura(peca, blob).catch((e) => console.warn("textura", peca, e));
       // os efeitos de shader escolhidos no Editor de personagem (js/efeitos.js)
       if (C.efeitos) { try { await C.efeitos.preparar(roupa.shaders); C.efeitos.aplicarTodos(vrm.scene, this.texturaveis, roupa.shaders); } catch (e) { console.warn("efeitos", e); } }
+      // (trocou de personagem enquanto as texturas e os efeitos abriam: o descarregar já soltou este modelo)
+      if (this.personagem !== p || this.vrm !== vrm) return null;
       // esqueleto: os ossos, as medidas na pose em T, o ajuste guardado e a pose de descanso (braços para baixo)
       this.lerEsqueleto();
       this.definirAjuste(p.esqueleto || null, { medir: false });
