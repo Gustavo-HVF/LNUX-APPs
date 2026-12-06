@@ -1576,3 +1576,11 @@ html :is(.webc-cartao, .webc-quadrado, .webc-ia-faixa, .conversao-escolha, .conv
   outline: 3px solid var(--destaque, var(--accent, #3f4ff5)); outline-offset: 3px;
 }
 html :is(.webc-menu button, .jogo-opcao, .jogo-item, .webc-widget-linha):focus-visible { outline-offset: -3px; }
+
+/* ── contraste: nos temas de destaque claro (laranja do VLC Web, rosa do Dreamcore) o texto branco nos botões
+   principais ficava abaixo de 3:1; com o texto escuro passa de 8:1 ── */
+:root:is([data-skin="default"], [data-skin="light"], [data-skin="dreamcore"]) { --accent-text: #1a1206; }
+
+/* ── japonês: quebrar a linha entre as palavras (キャラクターエデ／ィター ficava partido no meio) ── */
+html:lang(ja) :is(h1, h2, h3, .webc-painel-titulo, .webc-cartao-titulo, .webc-quadrado-texto b, .conversao-vazio b, .ia-status-titulo, .conversao-escolha > span:last-child) { word-break: auto-phrase; overflow-wrap: anywhere; }
+@media (max-width: 600px) { html:lang(ja) .webc-painel-titulo { font-size: clamp(1.6rem, 7.2vw, 2.2rem); } }
