@@ -104,7 +104,7 @@ const ok = (c, m) => { if (c) { passos++; console.log("  ✔ " + m); } else { er
       const some = (s) => { const e = document.querySelector(s); return !e || getComputedStyle(e).display === "none"; };
       return { modo: window.Companhia.modo, selo: some("#selo-ia"), gasto: some("#gasto"), mic: some("#botao-mic"), rodape: some(".conversa-rodape"), afeto: some("#chip-afeto"), nucleo: some("#nucleo-aviso"), chip: !document.querySelector("#chip-sala").hidden };
     });
-    ok(m.join() === "personagem,itens,sala,batepapo,conta,aparencia,acessibilidade,grafico,som,camera,controle,teclado,ajuda" && (await ana.ev(() => getComputedStyle(document.querySelector(".lnux-menubar")).display === "none")),
+    ok(m.join() === "personagem,itens,companheiro,sala,batepapo,conta,aparencia,acessibilidade,grafico,som,camera,controle,teclado,ajuda" && (await ana.ev(() => getComputedStyle(document.querySelector(".lnux-menubar")).display === "none")),
       `jogar: no lugar dos menus, o ☰ abre a janela Opções (${m.join(", ")}); sem IA, Conversa nem Voz`);
     ok(semIA.modo === "jogar" && semIA.selo && semIA.gasto && semIA.mic && semIA.rodape && semIA.afeto && semIA.nucleo && semIA.chip, "jogar: somem o selo da IA, os tokens, o microfone, \"Falar\", o afeto e o aviso do Live2D; aparece o botão da sala");
     await ana.pagina.waitForSelector(".salas .loja-vazio:not([hidden])");
