@@ -380,6 +380,7 @@
       return png;
     }
     destruir() {
+      if (!this.renderer) return; // (já destruída)
       this.limpar();
       cancelAnimationFrame(this.quadro);
       this.observador.disconnect();
@@ -830,6 +831,7 @@
         blob = await C.loja.baixar(item, (f) => { const a = palco.querySelector(".vitrine-aviso"); if (a) a.textContent = `${t("Carregando a prévia...")} ${Math.round(f * 100)}%`; });
         if (aberto !== item) return;
         await C.prepararVRM();
+        if (aberto !== item) return; // (voltou ou abriu outro enquanto o 3D carregava)
         if (vitrine) vitrine.destruir();
         vitrine = new Vitrine(palco);
         await vitrine.mostrar(item.tipo, blob, item.arquivo);
